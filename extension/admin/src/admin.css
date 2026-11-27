@@ -249,3 +249,4 @@ pre.kt-chave-valor { white-space: pre-wrap; margin: 0; }
 .kt-passo-erro { background: var(--kt-erro-suave) !important; }
 .kt-passo-erro .kt-icone { color: var(--ext-color-error); }
 .kt-passo-info .kt-icone { color: var(--kt-info-cor); }
+.kt-etiqueta { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--kt-linha); font-size: .8em; }

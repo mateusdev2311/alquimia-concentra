@@ -437,6 +437,7 @@ interface Evento {
   usuarioNome: string | null;
   acao: string;
   alvo: string | null;
+  detalhes?: { motivo?: string; controlado?: boolean } | null;
   criadoEm: string;
 }
 
@@ -450,6 +451,8 @@ const ACOES: Record<string, string> = {
   'orcamento.iniciar': 'Começou orçamento manual',
   'orcamento.enviar': 'Gravou orçamento no Concentra',
   'orcamento.envio_incerto': 'Envio sem resposta (conferir)',
+  'orcamento.envio_recusado': 'Concentra recusou o orçamento',
+  'orcamento.envio_barrado': 'Envio barrado: faltam dados',
   'orcamento.descartar': 'Descartou orçamento',
   'orcamento.mensagem': 'Enviou resumo no chat',
   'admin.config': 'Alterou configuração',
@@ -506,7 +509,11 @@ export function AbaAuditoria({ api }: { api: Api }) {
                   <tr key={e.id}>
                     <td>{new Date(e.criadoEm).toLocaleString('pt-BR')}</td>
                     <td>{e.usuarioNome ?? (e.usuarioId ? `Usuário ${e.usuarioId}` : 'Automação')}</td>
-                    <td>{ACOES[e.acao] ?? e.acao}</td>
+                    <td>
+                      {ACOES[e.acao] ?? e.acao}
+                      {e.detalhes?.controlado && <span class="kt-etiqueta">controlado</span>}
+                      {e.detalhes?.motivo && <div class="kt-muted" style={{ fontSize: '.9em', marginTop: '2px', whiteSpace: 'normal', maxWidth: '520px' }}>{e.detalhes.motivo}</div>}
+                    </td>
                     <td>
                       <code>{e.alvo ?? ''}</code>
                     </td>

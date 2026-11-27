@@ -75,6 +75,16 @@ const falso = fetchFalso({
 
 const chamadasGerar = () => falso.chamadas.filter((c) => c.corpo.funcao === 'gerar_orcamento');
 
+/** A auditoria grava em segundo plano: espera o evento aparecer. */
+async function eventoDe(acao: string) {
+  for (let i = 0; i < 40; i++) {
+    const e = await prisma.evento.findFirst({ where: { acao } });
+    if (e) return e;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`evento ${acao} não gravado`);
+}
+
 let app: INestApplication;
 
 beforeAll(async () => {
@@ -182,6 +192,24 @@ describe('envio ao Concentra', () => {
     const r = await request(app.getHttpServer()).post(`/v1/rascunhos/${criado.body.id}/enviar`).set(H).send({ confirmado: true }).expect(422);
     expect(r.body.erros.length).toBeGreaterThan(0);
     expect(chamadasGerar()).toHaveLength(0);
+    const evento = await eventoDe('orcamento.envio_barrado');
+    expect(evento).toMatchObject({ alvo: criado.body.id, usuarioId: '7' });
+    expect((evento.detalhes as { motivo: string }).motivo).toContain('Informe o nome do paciente');
+  });
+
+  it('recusa da Concentra fica na auditoria com o motivo, sem dados do paciente', async () => {
+    const id = await rascunhoCompleto();
+    const controlado = { ...DADOS, controleEspecial: true };
+    await request(app.getHttpServer()).put(`/v1/rascunhos/${id}`).set(H).send({ dados: controlado }).expect(200);
+    gerar = () => [{ erro: 'Produto controlado sem dados para MARIA TESTE fone 11991234567' }];
+    const r = await request(app.getHttpServer()).post(`/v1/rascunhos/${id}/enviar`).set(H).send({ confirmado: true }).expect(422);
+    expect(r.body.erro.codigo).toBe('CONCENTRA_RECUSOU');
+
+    const evento = await eventoDe('orcamento.envio_recusado');
+    expect(evento.alvo).toBe(id);
+    expect(evento.detalhes).toMatchObject({ controlado: true, codigo: 'CONCENTRA_RECUSOU', itens: 1 });
+    const motivo = (evento.detalhes as { motivo: string }).motivo;
+    expect(motivo).toBe('Produto controlado sem dados para [paciente] [paciente] fone [número]');
   });
 });
 

@@ -14,7 +14,7 @@ import { Casamento } from '../ia/casamento';
 import { interpretarLeitura, ReceitaLida } from '../ia/leitura';
 import { ConfiguracoesService } from './configuracoes.service';
 import { renderizar, valoresDaMensagem } from './mensagem';
-import { completarTipos, contarCorrigidos, corpoGerarOrcamento, DadosOrcamento, ResultadoEnvio, validar } from './modelo';
+import { completarTipos, contarCorrigidos, corpoGerarOrcamento, DadosOrcamento, ResultadoEnvio, semDadosPessoais, temControlado, validar } from './modelo';
 
 /** O arquivo da receita na Kentro. A imagem nunca passa por aqui: quem lê é a IA da Kentro. */
 export interface ArquivoReceita {
@@ -293,17 +293,24 @@ export class RascunhosService implements OnApplicationBootstrap {
         );
       }
       const erros = validar(dados);
-      if (erros.length) throw new ErroApi(422, 'ORCAMENTO_INCOMPLETO', erros[0], { erros });
+      if (erros.length) {
+        this.registrarFalha(usuario, id, dados, 'orcamento.envio_barrado', erros.join(' | '));
+        throw new ErroApi(422, 'ORCAMENTO_INCOMPLETO', erros[0], { erros });
+      }
 
       const corpo = corpoGerarOrcamento(dados);
       let resposta: unknown;
       try {
         resposta = await this.concentra.chamar('gerar_orcamento', corpo, { tempoLimite: 90_000 });
       } catch (erro) {
+        if (!(erro instanceof FalhaConcentra && erro.tipo === 'indisponivel')) {
+          const motivo = erro instanceof FalhaConcentra ? (erro.detalhe ?? erro.mensagem) : erro instanceof Error ? erro.message : String(erro);
+          this.registrarFalha(usuario, id, dados, 'orcamento.envio_recusado', motivo, erro instanceof ErroApi ? erro.codigo : undefined);
+        }
         if (erro instanceof FalhaConcentra && erro.tipo === 'indisponivel') {
           // Pode ter gravado: não arrisca duplicar num clique seguinte.
           await this.prisma.rascunho.update({ where: { id }, data: { dados: { ...dados, envioIncerto: true } as unknown as Prisma.InputJsonValue } });
-          this.auditoria.registrar(usuario, 'orcamento.envio_incerto', id);
+          this.auditoria.registrar(usuario, 'orcamento.envio_incerto', id, { motivo: semDadosPessoais(erro.detalhe ?? erro.mensagem, dados), controlado: temControlado(dados) });
           throw new ErroApi(
             503,
             'ENVIO_INCERTO',
@@ -351,6 +358,16 @@ export class RascunhosService implements OnApplicationBootstrap {
     } finally {
       this.enviando.delete(id);
     }
+  }
+
+  /** Envio que não gravou: fica na auditoria com o motivo, para o admin ver sem depender do log. */
+  private registrarFalha(usuario: Usuario, id: string, dados: DadosOrcamento, acao: string, motivo: string, codigo?: string): void {
+    this.auditoria.registrar(usuario, acao, id, {
+      motivo: semDadosPessoais(motivo, dados),
+      ...(codigo ? { codigo } : {}),
+      controlado: temControlado(dados),
+      itens: dados.formulas?.length ?? 0,
+    });
   }
 
   /**

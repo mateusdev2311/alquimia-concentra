@@ -203,6 +203,34 @@ export function corpoGerarOrcamento(dados: DadosOrcamento): Record<string, unkno
   };
 }
 
+/** Há medicamento controlado na receita (lido pela IA ou marcado no cadastro). */
+export function temControlado(dados: DadosOrcamento): boolean {
+  return dados.controleEspecial === true || (dados.formulas ?? []).some((f) => f.componentes.some((c) => c.controlado));
+}
+
+/**
+ * Texto de erro pronto para a auditoria (LGPD): tira o nome do paciente e números longos
+ * (telefone, CPF) que a Concentra possa ecoar na mensagem, e corta o tamanho.
+ */
+export function semDadosPessoais(texto: string, dados: Pick<DadosOrcamento, 'paciente' | 'pacienteLido'>): string {
+  let r = String(texto ?? '');
+  const palavras = new Set<string>();
+  for (const nome of [dados.paciente, dados.pacienteLido]) {
+    for (const p of String(nome ?? '').split(/\s+/)) {
+      if (p.length >= 3) {
+        palavras.add(p);
+        palavras.add(p.normalize('NFD').replace(/[̀-ͯ]/g, ''));
+      }
+    }
+  }
+  for (const p of palavras) {
+    const escapada = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    r = r.replace(new RegExp(`(?<![\\p{L}])${escapada}(?![\\p{L}])`, 'giu'), '[paciente]');
+  }
+  r = r.replace(/\d[\d.\-/ ]{6,}\d/g, (m) => (digitos(m).length >= 8 ? '[número]' : m));
+  return r.length > 300 ? `${r.slice(0, 300)}…` : r;
+}
+
 /** Quantos componentes o atendente trocou em relação ao que a IA sugeriu. */
 export function contarCorrigidos(dados: DadosOrcamento): number {
   let n = 0;

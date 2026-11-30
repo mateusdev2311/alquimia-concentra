@@ -131,6 +131,11 @@ describe('acesso', () => {
     const r = await request(app.getHttpServer()).get('/v1/orcamentos?busca=FULANA').set(H).expect(200);
     expect(r.body.orcamentos).toEqual([]);
   });
+
+  it('busca pelo nome completa com a listagem dos últimos 11 dias', async () => {
+    const r = await request(app.getHttpServer()).get('/v1/orcamentos?busca=maria').set(H).expect(200);
+    expect(r.body.orcamentos.map((o: { numero: string }) => o.numero)).toEqual(['0964601', '0964590']);
+  });
 });
 
 describe('envio ao Concentra', () => {

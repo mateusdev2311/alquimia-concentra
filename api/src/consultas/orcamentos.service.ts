@@ -42,12 +42,15 @@ export class OrcamentosService {
     const achados = comoLista<Record<string, unknown>>(corpo)
       .map(orcamento)
       .filter((o): o is Orcamento => o != null);
-    // A busca por número só acha orçamentos recentes em aberto: completa com a listagem dos 11 dias.
-    if (!achados.length && /^\d{5,}$/.test(t)) {
+    if (achados.length) return achados;
+    // A busca da Concentra (por número e por nome) deixa de fora orçamentos que estão na listagem
+    // geral: completa com os últimos 11 dias.
+    if (/^\d{5,}$/.test(t)) {
       const alvo = t.replace(/^0+/, '');
       return (await this.recentes()).filter((o) => o.numero.replace(/^0+/, '') === alvo);
     }
-    return achados;
+    const nome = normalizar(t);
+    return (await this.recentes()).filter((o) => normalizar(o.cliente).includes(nome));
   }
 
   /** Orçamentos recentes de um cliente, pelo nome (a listagem não traz o id do cliente). */

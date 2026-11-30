@@ -14,6 +14,7 @@ Levantadas em 28/10/2026, com consultas só de leitura à API `apiconc` da Alqui
 8. **Busca de cliente por telefone ou CPF.** Hoje só existe por nome. A integração montou um índice próprio por telefone a partir de `listar_info_clientes_por_ultima_compra`.
 9. **Convênios:** existe uma lista dos valores aceitos em `convenio`? Por decisão da farmácia, hoje ele vai sempre vazio.
 10. **Ambiente de homologação:** existe, ou é possível ter um cliente de teste que não entra em relatório?
+11. **Função para cadastrar cliente** (ex.: `cadastrar_cliente`), separada do `gerar_orcamento`. A API de hoje só lê clientes. Pedido de 30/11/2026: receber nome, telefone, CPF, nascimento, e-mail e endereço; devolver o código do cliente criado; e, se o CPF ou o telefone já existir, devolver o cadastro existente em vez de duplicar. Contexto: um orçamento de teste com paciente sem cadastro voltou valor, mas não apareceu no Concentra nem criou o cliente.
 
 ## Para o TI da farmácia
 

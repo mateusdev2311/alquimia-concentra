@@ -4,7 +4,7 @@ import { chaveTelefone, normalizar } from '../src/comum/texto';
 import { mensagemDeErro } from '../src/concentra/concentra.client';
 import { cliente, formulaF9, itemOrcamento, orcamento, produtoCadastro, produtoDeDescricao, valorMonetario } from '../src/concentra/formatos';
 import { MODELO_PADRAO, renderizar, valoresDaMensagem } from '../src/orcamento/mensagem';
-import { completarTipos, corpoGerarOrcamento, DadosOrcamento, unidadeNormalizada, validar } from '../src/orcamento/modelo';
+import { completarTipos, corpoGerarOrcamento, DadosOrcamento, ehCapsula, unidadeNormalizada, validar } from '../src/orcamento/modelo';
 
 describe('telefone', () => {
   it('casa o número do WhatsApp com o cadastro com e sem o nono dígito', () => {
@@ -134,7 +134,7 @@ describe('orçamento', () => {
         posologia: 'tomar 1 ao dia',
         repete: null,
         componentes: [{ id: 'c1', lido: 'Vit D3 2000UI', codigo: '00101477', nome: 'VIT D3', dosagem: 2000, unidade: 'UI' }],
-        excipiente: { codigo: '00000968', nome: 'CAPSULA 0 INCOLOR', dosagem: null, unidade: 'UN' },
+        excipiente: { codigo: '00000970', nome: 'EXCIPIENTE P/ CAPSULAS', dosagem: null, unidade: 'G' },
       },
       {
         id: 'f2',
@@ -168,7 +168,7 @@ describe('orçamento', () => {
           posologia: 'TOMAR 1 AO DIA',
           repete: 1,
           componentes: [{ nome: 'VIT D3', codigo: '00101477', dosagem: 2000, unidade: 'UI' }],
-          excipiente: { codigo: '00000968', nome: 'CAPSULA 0 INCOLOR', dosagem: 60, unidade: 'UN', descricao: 'CAPSULA 0 INCOLOR' },
+          excipiente: { codigo: '00000970', nome: 'EXCIPIENTE P/ CAPSULAS', dosagem: 60, unidade: 'G', descricao: 'EXCIPIENTE P/ CAPSULAS' },
         },
         {
           qsp: 2,
@@ -198,6 +198,17 @@ describe('orçamento', () => {
     const completo = dados();
     completo.formulas[1].tipo = '090000';
     expect(validar(completo)).toEqual([]);
+  });
+
+  it('não deixa cápsula ir como excipiente (o Concentra quebra o cálculo)', () => {
+    const completo = dados();
+    completo.formulas[1].tipo = '090000';
+    completo.formulas[0].excipiente = { codigo: '00000968', nome: 'CAPSULA 0 INCOLOR', dosagem: null, unidade: 'UN' };
+    expect(validar(completo)).toEqual([expect.stringContaining('cápsula não vai como excipiente')]);
+    expect(ehCapsula('CAPS.1 BRANCA/BRANCA')).toBe(true);
+    expect(ehCapsula('Cápsula 0 verde')).toBe(true);
+    expect(ehCapsula('EXCIPIENTE P/ CAPSULAS')).toBe(false);
+    expect(ehCapsula('CAPSAICINA')).toBe(false);
   });
 
   it('não envia tipo sem código (o Concentra quebra sem o campo "tipo")', () => {

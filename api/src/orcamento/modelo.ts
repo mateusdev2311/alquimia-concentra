@@ -141,8 +141,25 @@ export function validar(dados: DadosOrcamento): string[] {
       if (!c.unidade) erros.push(`${nc}: informe a unidade.`);
     });
     if (f.excipiente && !f.excipiente.codigo) erros.push(`${n}: o excipiente precisa de um produto do cadastro.`);
+    if (f.excipiente && ehCapsula(f.excipiente.nome)) {
+      erros.push(`${n}: cápsula não vai como excipiente (o Concentra escolhe a cápsula pelo tipo). Tire o excipiente.`);
+    }
   });
   return erros;
+}
+
+/**
+ * Cápsula (ex.: "CAPSULA 0 INCOLOR", "CAPS.1 BRANCA/BRANCA"). Segundo o suporte da Concentra (01/12/2026),
+ * cápsula no campo `excipiente` quebra o cálculo ("Erro de execução do ambiente harbour"). Só o começo do
+ * nome conta: "EXCIPIENTE P/ CAPSULAS" é excipiente de verdade.
+ */
+export function ehCapsula(nome: string | null | undefined): boolean {
+  const n = String(nome ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toUpperCase();
+  return /^CAPS(ULAS?)?(?![A-Z])/.test(n);
 }
 
 /**

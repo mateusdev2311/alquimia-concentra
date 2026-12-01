@@ -133,6 +133,16 @@ function ArquivosDoChat({ ctx, aoLer, aoVoltar }: { ctx: Contexto; aoLer: (r: Ra
   );
 }
 
+/** Cápsula no excipiente quebra o cálculo do Concentra (suporte, 01/12/2026). Mesma regra de `ehCapsula` na API. */
+function ehCapsula(nome: string | null | undefined): boolean {
+  const n = String(nome ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toUpperCase();
+  return /^CAPS(ULAS?)?(?![A-Z])/.test(n);
+}
+
 function Alerta({ texto, erro }: { texto: string; erro?: boolean }) {
   return (
     <p class={`kt-alerta-linha${erro ? ' kt-alerta-erro' : ''}`}>
@@ -225,6 +235,7 @@ function CartaoFormula({
   remover: () => void;
 }) {
   const [excipiente, setExcipiente] = useState(false);
+  const [capsulaRecusada, setCapsulaRecusada] = useState(false);
   const acabado = formula.tipoItem === 'acabado';
   const opcoes = tipos.filter((t) => t.categoria === formula.tipoItem);
   const mudarComponente = (i: number, c: Componente) => mudar({ ...formula, componentes: formula.componentes.map((x, j) => (j === i ? c : x)) });
@@ -303,7 +314,11 @@ function CartaoFormula({
           </div>
 
           <div class="kt-campo">
-            <span>Excipiente / cápsula</span>
+            <span>Excipiente (opcional)</span>
+            {formula.excipiente && ehCapsula(formula.excipiente.nome) && (
+              <Alerta erro texto="Cápsula não vai como excipiente: o Concentra escolhe a cápsula pelo tipo. Tire este item (✕)." />
+            )}
+            {capsulaRecusada && <Alerta texto="Cápsula não vai como excipiente: o Concentra escolhe a cápsula pelo tipo. Deixe em branco." />}
             {formula.excipiente && !excipiente ? (
               <div class="kt-produto-escolhido">
                 <span>
@@ -321,9 +336,14 @@ function CartaoFormula({
                 <BuscaProduto
                   api={ctx.api}
                   tipo="excipiente"
-                  placeholder="Ex.: cápsula 0, excipiente…"
+                  placeholder="Ex.: excipiente padrão (cápsula não)"
                   aoCancelar={() => setExcipiente(false)}
                   aoEscolher={(p) => {
+                    if (ehCapsula(p.descricao)) {
+                      setCapsulaRecusada(true);
+                      return;
+                    }
+                    setCapsulaRecusada(false);
                     mudar({ ...formula, excipiente: { codigo: p.codigo, nome: p.descricao, dosagem: formula.qsp, unidade: p.unidade || 'UN' } });
                     setExcipiente(false);
                   }}

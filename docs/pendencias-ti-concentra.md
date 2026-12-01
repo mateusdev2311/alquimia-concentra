@@ -15,6 +15,7 @@ Levantadas em 28/10/2026, com consultas só de leitura à API `apiconc` da Alqui
 9. **Convênios:** existe uma lista dos valores aceitos em `convenio`? Por decisão da farmácia, hoje ele vai sempre vazio.
 10. **Ambiente de homologação:** existe, ou é possível ter um cliente de teste que não entra em relatório?
 11. **Função para cadastrar cliente** (ex.: `cadastrar_cliente`), separada do `gerar_orcamento`. A API de hoje só lê clientes. Pedido de 30/11/2026: receber nome, telefone, CPF, nascimento, e-mail e endereço; devolver o código do cliente criado; e, se o CPF ou o telefone já existir, devolver o cadastro existente em vez de duplicar. Contexto: um orçamento de teste com paciente sem cadastro voltou valor, mas não apareceu no Concentra nem criou o cliente.
+12. **Exemplo do `gerar_orcamento` na documentação:** ele manda a cápsula (`09010033`) no campo `excipiente`. Segundo o suporte (01/12/2026), cápsula no excipiente quebra o cálculo e volta "Erro de execução do ambiente harbour". Pedir para corrigir o exemplo e dizer o que vai no excipiente.
 
 ## Para o TI da farmácia
 

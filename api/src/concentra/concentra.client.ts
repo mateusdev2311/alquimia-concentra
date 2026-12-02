@@ -15,6 +15,7 @@ const FUNCOES_LEITURA = [
   'listar_produtos_por_descricao',
   'listar_orcamento_por_numero',
   'listar_formulas_F9_por_descricao',
+  'retornar_tipos_receita',
 ] as const;
 const SO_LEITURA = new Set<string>(FUNCOES_LEITURA);
 

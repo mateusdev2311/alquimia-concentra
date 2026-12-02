@@ -109,31 +109,86 @@ export function AbaMensagem({ api }: { api: Api }) {
   );
 }
 
+interface MesclaTipos {
+  total: number;
+  tipos: TipoFormula[];
+  alterados: { nome: string; antes: string; depois: string }[];
+  semPar: string[];
+  novos: TipoFormula[];
+}
+
 export function AbaTipos({ api }: { api: Api }) {
   const { config, erro, gravar } = useConfig(api);
   const [tipos, setTipos] = useState<TipoFormula[] | null>(null);
   const [acabadoPadrao, setAcabadoPadrao] = useState<string | null>(null);
+  const [mescla, setMescla] = useState<MesclaTipos | null>(null);
+  const [buscando, setBuscando] = useState(false);
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
   if (!config) return <Carregando />;
   const lista = tipos ?? config.tipos;
   const padrao = acabadoPadrao ?? config.tipoAcabadoPadrao;
   const mudar = (i: number, parcial: Partial<TipoFormula>) => setTipos(lista.map((t, j) => (j === i ? { ...t, ...parcial } : t)));
   const semCodigo = lista.filter((t) => !t.codigo).length;
+  const novosFora = (mescla?.novos ?? []).filter((n) => !lista.some((t) => t.codigo === n.codigo));
+  const buscarNoConcentra = async () => {
+    setBuscando(true);
+    try {
+      const r = await api<MesclaTipos>('/v1/admin/tipos/concentra', { method: 'POST' });
+      setMescla(r);
+      setTipos(r.tipos);
+    } catch (e) {
+      avisar(mensagemDeErro(e), 'error');
+    } finally {
+      setBuscando(false);
+    }
+  };
   return (
     <Secao
       icone="lista"
       titulo="Tipos de fórmula"
       descricao="O código de cada tipo vai no campo “tipo” do orçamento gravado no Concentra (ex.: Cápsulas = 010100). Os códigos vêm da Concentra."
       acoes={
-        <button type="button" class="kt-botao" disabled={!tipos && !acabadoPadrao} onClick={async () => (await gravar({ tipos: lista, tipoAcabadoPadrao: padrao })) && (setTipos(null), setAcabadoPadrao(null))}>
-          Salvar
-        </button>
+        <>
+          <button type="button" class="kt-botao kt-botao-secundario" disabled={buscando} onClick={buscarNoConcentra}>
+            {buscando ? 'Buscando…' : 'Buscar códigos no Concentra'}
+          </button>
+          <button
+            type="button"
+            class="kt-botao"
+            disabled={!tipos && !acabadoPadrao}
+            onClick={async () => (await gravar({ tipos: lista, tipoAcabadoPadrao: padrao })) && (setTipos(null), setAcabadoPadrao(null), setMescla(null))}
+          >
+            Salvar
+          </button>
+        </>
       }
     >
+      {mescla && (
+        <Aviso tipo="ok">
+          O Concentra tem {mescla.total} tipos.{' '}
+          {mescla.alterados.length
+            ? `${mescla.alterados.length} ${mescla.alterados.length === 1 ? 'código foi preenchido ou trocado' : 'códigos foram preenchidos ou trocados'} na tabela abaixo.`
+            : 'Nenhum código mudou.'}{' '}
+          {mescla.semPar.length > 0 && `Sem par no Concentra (código mantido): ${mescla.semPar.join(', ')}. `}
+          Confira e clique em Salvar.
+        </Aviso>
+      )}
+      {novosFora.length > 0 && (
+        <div class="kt-campo">
+          <span>Tipos do Concentra que não estão na tabela</span>
+          <div class="kt-linha-acoes" style={{ flexWrap: 'wrap' }}>
+            {novosFora.map((n) => (
+              <button key={n.codigo} type="button" class="kt-chip" title="Incluir na tabela" onClick={() => setTipos([...lista, n])}>
+                + {n.nome} <code>{n.codigo}</code>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {semCodigo > 0 && (
         <Aviso>
           {semCodigo} {semCodigo === 1 ? 'tipo está' : 'tipos estão'} sem código. Orçamento com um tipo sem código não pode ser gravado (o Concentra dá erro
-          sem o campo “tipo”). Peça a tabela de códigos à Concentra.
+          sem o campo “tipo”). Use “Buscar códigos no Concentra” ou preencha à mão.
         </Aviso>
       )}
       <label class="kt-campo" style={{ maxWidth: '360px' }}>

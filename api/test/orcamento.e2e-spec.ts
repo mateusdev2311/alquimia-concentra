@@ -63,6 +63,14 @@ let gerar: () => unknown;
 const falso = fetchFalso({
   concentra: (funcao, corpo) => {
     if (funcao === 'gerar_orcamento') return gerar();
+    if (funcao === 'retornar_tipos_receita') {
+      return [
+        { codigo: '010100', descricao: 'CÁPSULAS' },
+        { codigo: '020100', descricao: 'SUBST.PURA LIQ.' },
+        { codigo: '090000', descricao: 'PRODUTO BALCAO' },
+        { codigo: '070100', descricao: 'FLORAIS' },
+      ];
+    }
     if (funcao === 'listar_orcamento_por_numero' && corpo.orcamento === '') {
       return [
         { numero: '0964601', tipo: 'Cápsulas', cliente: 'MARIA TESTE', valor: 142.9, vendedor: 'X', cpf: '', descricao: '', itens: [] },
@@ -130,6 +138,19 @@ describe('acesso', () => {
   it('"não encontrado" da Concentra (HTTP 200 + erro) vira lista vazia', async () => {
     const r = await request(app.getHttpServer()).get('/v1/orcamentos?busca=FULANA').set(H).expect(200);
     expect(r.body.orcamentos).toEqual([]);
+  });
+
+  it('traz os códigos dos tipos do Concentra sem gravar', async () => {
+    const r = await request(app.getHttpServer()).post('/v1/admin/tipos/concentra').set({ 'X-Alquimia-Chave': chaveAdmin }).expect(201);
+    expect(r.body.total).toBe(4);
+    const codigo = (nome: string) => r.body.tipos.find((t: { nome: string }) => t.nome === nome)?.codigo;
+    expect(codigo('Cápsulas')).toBe('010100');
+    expect(codigo('Subst.pura líq.')).toBe('020100');
+    expect(codigo('Produto balcão')).toBe('090000');
+    expect(r.body.novos).toEqual([{ nome: 'FLORAIS', codigo: '070100', categoria: 'manipulado', apelidos: [] }]);
+    expect(r.body.semPar).toContain('Creme');
+    const salvo = await request(app.getHttpServer()).get('/v1/admin/config').set({ 'X-Alquimia-Chave': chaveAdmin }).expect(200);
+    expect(salvo.body.tipos.find((t: { nome: string }) => t.nome === 'Cápsulas').codigo).toBe('');
   });
 
   it('busca pelo nome completa com a listagem dos últimos 11 dias', async () => {

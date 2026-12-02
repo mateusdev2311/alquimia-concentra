@@ -9,11 +9,11 @@ import { Recurso, RECURSOS, SincronizacaoService } from '../catalogo/sincronizac
 import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
 import { ConfigApp, CONFIG_APP } from '../comum/config';
-import { ConcentraClient, FalhaConcentra } from '../concentra/concentra.client';
+import { comoLista, ConcentraClient, FalhaConcentra } from '../concentra/concentra.client';
 import { diagnosticar } from '../concentra/diagnostico';
 import { instrucaoKentro } from '../ia/leitura';
 import { StatusService } from '../consultas/status.service';
-import { ConfiguracoesService, TipoFormula } from '../orcamento/configuracoes.service';
+import { ConfiguracoesService, mesclarTipos, TipoFormula, tiposDoConcentra } from '../orcamento/configuracoes.service';
 import { MODELO_PADRAO, VARIAVEIS } from '../orcamento/mensagem';
 
 class ConfigDto {
@@ -142,6 +142,20 @@ export class AdminController {
     const salvo = await this.configuracoes.gravar(parcial);
     this.auditoria.registrar(req.usuario, 'admin.config', Object.keys(dto).join(','));
     return { ...salvo, modeloPadrao: MODELO_PADRAO, variaveis: VARIAVEIS };
+  }
+
+  /**
+   * Os tipos de receita do Concentra (`retornar_tipos_receita`) aplicados na tabela atual, para o admin
+   * conferir e salvar. Não grava nada.
+   */
+  @Post('tipos/concentra')
+  async tiposConcentra(@Req() req: RequisicaoAutenticada) {
+    const corpo = await this.concentra.chamar('retornar_tipos_receita', {}, { vazioSeNaoEncontrado: false });
+    const doConcentra = tiposDoConcentra(comoLista<Record<string, unknown>>(corpo));
+    if (!doConcentra.length) throw new ErroApi(502, 'TIPOS_VAZIOS', 'O Concentra não devolveu nenhum tipo de receita.');
+    const { tipos } = await this.configuracoes.ler();
+    this.auditoria.registrar(req.usuario, 'admin.tipos_concentra', `${doConcentra.length} tipos`);
+    return { total: doConcentra.length, ...mesclarTipos(tipos, doConcentra) };
   }
 
   @Get('status')

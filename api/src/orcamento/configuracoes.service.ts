@@ -43,6 +43,71 @@ export const TIPOS_PADRAO: TipoFormula[] = [
   { nome: 'Prod. Convenio', codigo: '', categoria: 'acabado', apelidos: [] },
 ];
 
+/** Um tipo como o Concentra devolve em `retornar_tipos_receita` ({"codigo":"010100","descricao":"CÁPSULAS"}). */
+export interface TipoConcentra {
+  codigo: string;
+  descricao: string;
+}
+
+export interface MesclaTipos {
+  /** A tabela atual com os códigos do Concentra aplicados (ainda não gravada). */
+  tipos: TipoFormula[];
+  /** Tipos da tabela cujo código mudou ou foi preenchido. */
+  alterados: { nome: string; antes: string; depois: string }[];
+  /** Tipos da tabela que não existem no Concentra (código mantido). */
+  semPar: string[];
+  /** Tipos do Concentra que não estão na tabela (o admin decide se inclui). */
+  novos: TipoFormula[];
+}
+
+/** Compara nomes sem acento, caixa, espaço ou pontuação: "Subst. pura pó" = "SUBST.PURA PO". */
+const chaveTipo = (nome: string) => normalizar(nome).replace(/[^A-Z0-9]/g, '');
+
+/** Lê a resposta de `retornar_tipos_receita`, sem linhas vazias nem códigos repetidos. */
+export function tiposDoConcentra(registros: Record<string, unknown>[]): TipoConcentra[] {
+  const vistos = new Set<string>();
+  const tipos: TipoConcentra[] = [];
+  for (const r of registros) {
+    const codigo = String(r?.codigo ?? '').trim();
+    const descricao = String(r?.descricao ?? '').trim();
+    if (!codigo || !descricao || vistos.has(codigo)) continue;
+    vistos.add(codigo);
+    tipos.push({ codigo, descricao });
+  }
+  return tipos;
+}
+
+/**
+ * Aplica os códigos do Concentra na tabela, casando pelo nome. O nome da tabela fica (é o que aparece na
+ * listagem de orçamentos e nos apelidos da IA); só o código muda. Nada é gravado aqui.
+ */
+export function mesclarTipos(atuais: TipoFormula[], concentra: TipoConcentra[]): MesclaTipos {
+  const porChave = new Map(concentra.map((t) => [chaveTipo(t.descricao), t]));
+  const usados = new Set<string>();
+  const alterados: MesclaTipos['alterados'] = [];
+  const semPar: string[] = [];
+  const tipos = atuais.map((t) => {
+    const par = porChave.get(chaveTipo(t.nome));
+    if (!par) {
+      semPar.push(t.nome);
+      return t;
+    }
+    usados.add(par.codigo);
+    if (par.codigo !== t.codigo) alterados.push({ nome: t.nome, antes: t.codigo, depois: par.codigo });
+    return { ...t, codigo: par.codigo };
+  });
+  const novos = concentra
+    .filter((t) => !usados.has(t.codigo))
+    .map((t): TipoFormula => ({
+      nome: t.descricao,
+      codigo: t.codigo,
+      // "PRODUTO BALCAO", "PROD. CONVENIO", "CAPS. PRONTAS": vendidos prontos.
+      categoria: /^PROD|PRONT/.test(normalizar(t.descricao)) ? 'acabado' : 'manipulado',
+      apelidos: [],
+    }));
+  return { tipos, alterados, semPar, novos };
+}
+
 export interface Configuracoes {
   modeloMensagem: string;
   tipos: TipoFormula[];

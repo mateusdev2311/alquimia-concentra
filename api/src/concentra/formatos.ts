@@ -94,6 +94,35 @@ export function orcamento(registro: Record<string, unknown>): Orcamento | null {
   };
 }
 
+/** Nomes prováveis do número na resposta do gerar_orcamento (a Concentra não disse qual vai usar). */
+const CAMPOS_NUMERO_GERADO = ['numero', 'orcamento', 'orc_num', 'num_orcamento', 'numero_orcamento', 'nr_orcamento', 'nro_orcamento', 'cod_orcamento'];
+
+/**
+ * Número do orçamento criado, na resposta do gerar_orcamento. Desde 02/12/2026 a Concentra grava o
+ * orçamento e devolve o número, sem dizer o nome do campo: aceita os nomes prováveis e qualquer
+ * campo com "orc" no nome que traga só dígitos. Nunca usa telefone, CRM ou valores.
+ */
+export function numeroOrcamentoGerado(registro: Record<string, unknown>): string | null {
+  const comoNumero = (v: unknown): string | null => {
+    if (typeof v === 'number' && Number.isInteger(v) && v > 0) return String(v);
+    if (typeof v === 'string' && /^\s*\d{1,12}\s*$/.test(v) && /[1-9]/.test(v)) return v.trim();
+    return null;
+  };
+  const chaves = Object.keys(registro);
+  const porNome = (nome: string) => chaves.find((k) => k.toLowerCase() === nome);
+  for (const nome of CAMPOS_NUMERO_GERADO) {
+    const chave = porNome(nome);
+    const achado = chave ? comoNumero(registro[chave]) : null;
+    if (achado) return achado;
+  }
+  for (const chave of chaves) {
+    if (!chave.toLowerCase().includes('orc')) continue;
+    const achado = comoNumero(registro[chave]);
+    if (achado) return achado;
+  }
+  return null;
+}
+
 export interface ClienteConcentra {
   id: string;
   nome: string;

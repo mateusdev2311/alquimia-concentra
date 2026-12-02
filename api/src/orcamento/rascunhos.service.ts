@@ -8,7 +8,7 @@ import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
 import { chaveTelefone, digitos, normalizar } from '../comum/texto';
 import { ConcentraClient, FalhaConcentra, comoLista } from '../concentra/concentra.client';
-import { numeroConselho, valorMonetario } from '../concentra/formatos';
+import { numeroConselho, numeroOrcamentoGerado, valorMonetario } from '../concentra/formatos';
 import { OrcamentosService } from '../consultas/orcamentos.service';
 import { Casamento } from '../ia/casamento';
 import { interpretarLeitura, ReceitaLida } from '../ia/leitura';
@@ -323,7 +323,11 @@ export class RascunhosService implements OnApplicationBootstrap {
       const registro = comoLista<Record<string, unknown>>(resposta)[0] ?? {};
       const valorLiquido = valorMonetario(registro.valor_liquido);
       const valorBruto = valorMonetario(registro.valor_bruto);
-      const numero = (await this.procurarNumero(dados.paciente, valorLiquido, valorBruto)) ?? (registro.numero ? String(registro.numero) : null);
+      // A resposta traz o número desde 02/12/2026. Se não trouxer, procura na listagem pelo valor.
+      const daResposta = numeroOrcamentoGerado(registro);
+      if (!daResposta) this.logger.warn(`gerar_orcamento sem número na resposta; campos: ${Object.keys(registro).join(', ') || '(nenhum)'}`);
+      const numero = daResposta ?? (await this.procurarNumero(dados.paciente, valorLiquido, valorBruto));
+      const origemNumero = daResposta ? 'resposta' : numero ? 'listagem' : 'nao_localizado';
 
       const { modeloMensagem } = await this.configuracoes.ler();
       const mensagem = renderizar(modeloMensagem, valoresDaMensagem({ dados, numero, valorLiquido, valorBruto, atendente: usuario.nome }));
@@ -353,7 +357,7 @@ export class RascunhosService implements OnApplicationBootstrap {
           segundosMontagem: (Date.now() - r.criadoEm.getTime()) / 1000,
         },
       });
-      this.auditoria.registrar(usuario, 'orcamento.enviar', numero ?? id, { rascunho: id, origem: r.origem, valorLiquido });
+      this.auditoria.registrar(usuario, 'orcamento.enviar', numero ?? id, { rascunho: id, origem: r.origem, valorLiquido, origemNumero });
       return { rascunho: atualizado, resultado };
     } finally {
       this.enviando.delete(id);
@@ -371,7 +375,7 @@ export class RascunhosService implements OnApplicationBootstrap {
   }
 
   /**
-   * O gerar_orcamento não devolve o número: procura nos orçamentos mais novos um com o mesmo valor.
+   * Plano B, quando a resposta do gerar_orcamento não traz o número: procura nos orçamentos mais novos um com o mesmo valor.
    * O nome do paciente desempata, mas não é exigido (o Concentra pode gravar o cliente com outro nome,
    * por exemplo o do cadastro achado pelo telefone). Sem o mesmo valor, não chuta: número errado na
    * mensagem ao cliente é pior que "não localizado".

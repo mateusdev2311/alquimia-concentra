@@ -4,26 +4,30 @@ Levantadas em 28/10/2026, com consultas só de leitura à API `apiconc` da Alqui
 
 ## Para a Concentra
 
-Atualizado em 02/12/2026 com a nova documentação (`DOCUMENTACAO_API_VERSAO_BASE`).
+Atualizado em 02/12/2026 com as respostas do Marcelo ao e-mail do mesmo dia.
 
 ### Em aberto
 
-1. **O `gerar_orcamento` grava o orçamento no Concentra?** Ele devolve o valor sem erro, mas os envios de 16/11, 30/11 e 01/12/2026 (R$ 302, 568, 257, 385 e 51) não aparecem na listagem nem no sistema. Grava ou só calcula o preço? Se grava, exige paciente já cadastrado? A nova documentação diz só "gera orçamento de fórmula pelo processamento interno".
-2. **`gerar_orcamento` devolve o número do orçamento criado?** Pela documentação, não. Hoje a integração procura o orçamento mais novo do paciente com o mesmo valor. Pedimos que o número venha na resposta. Agora existe `retorna_dados_completos_orcamento` (por `orc_num`), mas ela precisa do número.
-3. **`listar_orcamento_por_numero` mudou na documentação:** agora recebe `data_inicial`, `data_final` (AAAAMMDD) e `em_aberto`, e não fala mais do campo `orcamento` (busca por número ou nome), que a integração usa e que funciona hoje. Ele continua? Antes disso, um orçamento de 10 dias atrás (presente na listagem geral) deu "não encontrado" pelo número, e a busca por nome deixava de fora orçamentos que estão na listagem.
-4. **`listar_formulas_F9_por_descricao` saiu do índice da nova documentação.** A aba de fórmulas da extensão usa essa função. Ela continua?
-5. **Produto acabado no `gerar_orcamento`:** qual `tipo` usar ("Produto balcão"? "Produto Entrega"?) e como informar a quantidade. Hoje ele vai como uma fórmula de um componente: `qsp` = quantidade, componente com o código do produto, `dosagem` = quantidade e unidade `UN`.
-6. **Excipiente no `gerar_orcamento`:** o suporte explicou (01/12/2026) que cápsula no `excipiente` quebra o cálculo ("Erro de execução do ambiente harbour"). A integração agora não deixa escolher cápsula como excipiente. A nova documentação corrigiu o nome no exemplo ("EXCIPIENTE P/ CAPSULAS"), mas manteve o código `09010033`, que no exemplo de receita da versão anterior era "CAPS.1 BRANCA/BRANCA". Qual é o código certo do excipiente?
-7. **Receitas de um cliente** (por id ou CPF), para o atendente achar a receita sem saber o número. A nova `retornar_dados_receitas_periodo` lista receitas por período (até 10 dias), não por cliente. O exemplo dela usa `"funcao": "retorna_dados_completos_receita"` com `dt_ini`/`dt_fim`: qual nome vale?
-8. **Busca de cliente por telefone ou CPF.** Continua só por nome. A integração montou um índice próprio por telefone a partir de `listar_info_clientes_por_ultima_compra`.
-9. **Função para cadastrar cliente** (ex.: `cadastrar_cliente`), separada do `gerar_orcamento`. A API continua só lendo clientes. Pedido de 30/11/2026: receber nome, telefone, CPF, nascimento, e-mail e endereço; devolver o código do cliente criado; e, se o CPF ou o telefone já existir, devolver o cadastro existente em vez de duplicar.
-10. **Convênios:** existe uma lista dos valores aceitos em `convenio`? Por decisão da farmácia, hoje ele vai sempre vazio.
-11. **Ambiente de homologação:** existe, ou é possível ter um cliente de teste que não entra em relatório?
-12. **Erros chegam com HTTP 200** e dentro de uma lista (`[{"erro": "..."}]`). A documentação diz `{"erro": ...}`. Ok manter, mas é bom documentar.
+1. **Nome do campo do número na resposta do `gerar_orcamento`.** A Concentra disse que a resposta passa a trazer o número, mas não disse o campo. A integração aceita os nomes prováveis (`numero`, `orcamento`, `orc_num`...) e, se não achar, procura pelo valor como antes. O log avisa os campos da resposta quando o número não vem. Conferir no primeiro envio real.
+2. **Busca de orçamento por número e por nome.** O Marcelo disse que a busca por número continua e que "a chamada deve ser à função `retorna_dados_completos_orcamento`". Falta o formato da resposta dessa função e saber se a busca pelo nome do cliente (campo `orcamento` com texto em `listar_orcamento_por_numero`) continua. Hoje a integração segue usando `listar_orcamento_por_numero`, que funciona.
+3. **`buscar_cliente_por_telefone`.** Existe, mas não está na documentação. Precisamos dos parâmetros (formato do telefone: com DDD? com 55?) e de um exemplo de resposta. Pode substituir o índice próprio por telefone.
+4. **`descricao_rotulo` na lista de produtos** (proposta da Concentra, 02/12/2026): quando entra no ar? Preencher o campo altera a data de alteração do produto? Vem também no `listar_produtos_por_descricao`?
+5. **Receitas de um cliente** (por id ou CPF). Hoje só por período (`retornar_dados_receitas_periodo`, até 10 dias).
+6. **Convênios:** existe uma lista dos valores aceitos em `convenio`? Por decisão da farmácia, hoje ele vai sempre vazio.
+7. **Erros chegam com HTTP 200** e dentro de uma lista (`[{"erro": "..."}]`). A documentação diz `{"erro": ...}`. Ok manter, mas é bom documentar.
 
 ### Resolvidos
 
-- **Tabela de códigos do campo `tipo`:** a nova função `retornar_tipos_receita` devolve código e nome de cada tipo. O admin busca os códigos em Admin › Tipos › "Buscar códigos no Concentra" (02/12/2026). Na prática o `tipo` é obrigatório: sem ele o `gerar_orcamento` volta "Erro de execução do ambiente harbour".
+- **O `gerar_orcamento` passa a gravar** (02/12/2026). Antes ele só calculava o preço; a Concentra habilitou o parâmetro que grava. Por isso os envios de 16/11, 30/11, 01/12 e 02/12 não aparecem. **A partir de agora todo envio cria um orçamento real no Concentra.** Não exige paciente cadastrado e não cadastra o paciente.
+- **Número na resposta do `gerar_orcamento`:** passa a vir (ver item 1 acima).
+- **A API não confere o código do componente.** O teste de 02/12 usou o código `876379`, que não existe (o certo para Sulfato de Glucosamina é `00000690`), e mesmo assim voltou preço. A integração só manda códigos escolhidos no cadastro do Concentra, mas fica o alerta para testes manuais.
+- **`listar_formulas_F9_por_descricao`** continua disponível.
+- **Código do excipiente:** depende do cadastro da farmácia e da prescrição. O atendente escolhe o excipiente no cadastro (cápsula não vale como excipiente).
+- **`retornar_dados_receitas_periodo`:** o nome da função é esse (o exemplo da documentação está errado).
+- **Tipo do produto acabado:** depende da farmácia. Tipos da Alquimia citados pela Concentra: "Produto Entrega" (28), "Prod.Convenio" (30), "Produto balcão" (31) e "Produto site" (46). Escolha com o Silvio (ver "Para a Alquimia").
+- **Cadastro de cliente pela API:** não haverá. As APIs são só de consulta (o `gerar_orcamento` é a exceção).
+- **Ambiente de homologação:** não existe. Testes vão para a base real da farmácia.
+- **Tabela de códigos do campo `tipo`:** a função `retornar_tipos_receita` devolve código e nome de cada tipo. O admin busca os códigos em Admin › Tipos › "Buscar códigos no Concentra" (02/12/2026). Sem `tipo`, o `gerar_orcamento` volta "Erro de execução do ambiente harbour".
 - **`"TUDO"` em `listar_orcamento_por_numero`:** a nova documentação não fala mais de "TUDO". O campo vazio continua listando os últimos 11 dias.
 
 ## Para o TI da farmácia
@@ -41,4 +45,6 @@ Atualizado em 02/12/2026 com a nova documentação (`DOCUMENTACAO_API_VERSAO_BAS
 ## Para a Alquimia (confirmar)
 
 1. ~~Rio Preto ou Bragança?~~ **Resolvido (29/10/2026):** é uma loja só, em Bragança Paulista (resposta do Silvio). A mensagem de boas-vindas da URA da Kentro ainda fala em "entrega gratuita em Rio Preto", traz o Instagram `farmaciaalquimiarp` e usa o horário 8h–18h / sábado 8h–12h. O certo é 8h30–18h / sábado 8h30–13h. Corrigir a URA.
-2. Quem apaga no Concentra o orçamento de teste "TESTE KENTRO".
+2. **Testes agora gravam de verdade.** Desde 02/12/2026 cada envio cria um orçamento no Concentra, e não existe base de teste. Combinar quem apaga os orçamentos de teste (paciente "TESTE KENTRO...") e usar sempre esse nome nos testes.
+3. **Tipo do produto acabado:** o Silvio escolhe entre "Produto Entrega" (28), "Prod.Convenio" (30), "Produto balcão" (31) e "Produto site" (46). Depois, no admin, em Tipos, a linha de produto acabado recebe esse código.
+4. **Nome do produto na mensagem ao cliente:** o Silvio reclamou que aparece a descrição interna do cadastro. A Concentra vai mandar o `descricao_rotulo`, e a integração passa a usá-lo quando vier preenchido.

@@ -188,6 +188,16 @@ describe('envio ao Concentra', () => {
     expect(chamadasGerar()).toHaveLength(1);
   });
 
+  it('usa o número que vem na resposta, sem procurar na listagem', async () => {
+    const id = await rascunhoCompleto();
+    gerar = () => [{ paciente: 'MARIA TESTE', items: [], valor_liquido: 142.9, valor_bruto: 158, numero: '0966800' }];
+    const r = await request(app.getHttpServer()).post(`/v1/rascunhos/${id}/enviar`).set(H).send({ confirmado: true }).expect(201);
+    expect(r.body.resultado).toMatchObject({ numero: '0966800', valorLiquido: 142.9 });
+    expect(r.body.resultado.mensagem).toContain('nº 0966800');
+    expect(falso.chamadas.filter((c) => c.corpo.funcao === 'listar_orcamento_por_numero')).toHaveLength(0);
+    expect(await prisma.orcamentoEnviado.findFirstOrThrow()).toMatchObject({ numero: '0966800' });
+  });
+
   it('sem resposta da Concentra: não repete e bloqueia o reenvio sem "forçar"', async () => {
     const id = await rascunhoCompleto();
     gerar = () => 'cair';

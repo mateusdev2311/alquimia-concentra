@@ -2,7 +2,7 @@ import { IndiceCatalogo, ItemCatalogo, tokens } from '../src/catalogo/busca';
 import { interpretarLeitura } from '../src/ia/leitura';
 import { chaveTelefone, normalizar } from '../src/comum/texto';
 import { mensagemDeErro } from '../src/concentra/concentra.client';
-import { cliente, formulaF9, itemOrcamento, orcamento, produtoCadastro, produtoDeDescricao, valorMonetario } from '../src/concentra/formatos';
+import { cliente, formulaF9, itemOrcamento, numeroOrcamentoGerado, orcamento, produtoCadastro, produtoDeDescricao, valorMonetario } from '../src/concentra/formatos';
 import { MODELO_PADRAO, renderizar, valoresDaMensagem } from '../src/orcamento/mensagem';
 import { completarTipos, corpoGerarOrcamento, DadosOrcamento, ehCapsula, unidadeNormalizada, validar } from '../src/orcamento/modelo';
 
@@ -43,6 +43,15 @@ describe('formatos da Concentra', () => {
     const busca = orcamento({ descricao: '0964588@Cápsulas@FULANA@63.50@THAIS@', itens: [] });
     expect(busca).toMatchObject({ numero: '0964588', tipo: 'Cápsulas', cliente: 'FULANA', valor: 63.5 });
     expect(valorMonetario('R$ 1.234,50')).toBe(1234.5);
+  });
+
+  it('acha o número do orçamento criado na resposta do gerar_orcamento', () => {
+    const base = { paciente: 'FULANA', fone: '11991234567', crm: '134501', items: [], valor_liquido: 51, valor_bruto: 51 };
+    expect(numeroOrcamentoGerado(base)).toBeNull();
+    expect(numeroOrcamentoGerado({ ...base, numero: '0966700' })).toBe('0966700');
+    expect(numeroOrcamentoGerado({ ...base, ORC_NUM: 966700 })).toBe('966700');
+    expect(numeroOrcamentoGerado({ ...base, nr_do_orcamento: ' 0966701 ' })).toBe('0966701');
+    expect(numeroOrcamentoGerado({ ...base, numero: '', orcamento: '0000000' })).toBeNull();
   });
 
   it('monta o cliente com os telefones do DDD e as chaves de busca', () => {

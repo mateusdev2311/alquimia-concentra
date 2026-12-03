@@ -12,6 +12,8 @@ import { ConfigApp, CONFIG_APP } from '../comum/config';
 import { comoLista, ConcentraClient, FalhaConcentra } from '../concentra/concentra.client';
 import { diagnosticar } from '../concentra/diagnostico';
 import { instrucaoKentro } from '../ia/leitura';
+import { trocasDaIa } from '../ia/memoria';
+import { DadosOrcamento } from '../orcamento/modelo';
 import { StatusService } from '../consultas/status.service';
 import { ConfiguracoesService, mesclarTipos, TipoFormula, tiposDoConcentra } from '../orcamento/configuracoes.service';
 import { MODELO_PADRAO, VARIAVEIS } from '../orcamento/mensagem';
@@ -297,8 +299,22 @@ export class AdminController {
       atendentes.push({ id: u.id, nome: u.nome ?? `Usuário ${u.id}`, orcamentos: 0, valor: 0, percentualIa: null, minutosMontagem: null, consultas: u.consultas, leituras: u.leituras });
     }
 
+    // Onde a IA errou o produto: o que leu, o que sugeriu e o que o atendente pôs no lugar.
+    const enviados = await this.prisma.rascunho.findMany({
+      where: { status: 'enviado', origem: { not: 'manual' }, atualizadoEm: { gte: desde } },
+      select: { dados: true },
+    });
+    const trocas = trocasDaIa(enviados.map((r) => r.dados as unknown as DadosOrcamento)).slice(0, 40);
+    const codigos = [...new Set(trocas.flatMap((t) => [t.sugerido, t.escolhido]).filter((c): c is string => !!c))];
+    const nomes = new Map((await this.prisma.produto.findMany({ where: { codigo: { in: codigos } }, select: { codigo: true, descricao: true } })).map((p) => [p.codigo, p.descricao]));
+
     return {
       dias,
+      trocas: trocas.map((t) => ({
+        ...t,
+        sugeridoNome: t.sugerido ? (nomes.get(t.sugerido) ?? null) : null,
+        escolhidoNome: t.escolhido ? (nomes.get(t.escolhido) ?? null) : null,
+      })),
       atual: await resumo(desde, new Date()),
       anterior: await resumo(anterior, desde),
       porDia: porDia.map((d) => ({ dia: d.dia.toISOString().slice(0, 10), orcamentos: Number(d.n), valor: d.valor ?? 0 })),

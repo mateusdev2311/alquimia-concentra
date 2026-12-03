@@ -11,6 +11,7 @@ import { ConcentraClient, FalhaConcentra, comoLista } from '../concentra/concent
 import { numeroConselho, numeroOrcamentoGerado, valorMonetario } from '../concentra/formatos';
 import { OrcamentosService } from '../consultas/orcamentos.service';
 import { Casamento } from '../ia/casamento';
+import { MemoriaCasamentos } from '../ia/memoria';
 import { interpretarLeitura, ReceitaLida } from '../ia/leitura';
 import { ConfiguracoesService } from './configuracoes.service';
 import { renderizar, valoresDaMensagem } from './mensagem';
@@ -66,8 +67,9 @@ export class RascunhosService implements OnApplicationBootstrap {
     private readonly configuracoes: ConfiguracoesService,
     private readonly auditoria: AuditoriaService,
     catalogo: CatalogoService,
+    private readonly memoria: MemoriaCasamentos,
   ) {
-    this.casamento = new Casamento(catalogo, configuracoes);
+    this.casamento = new Casamento(catalogo, configuracoes, memoria);
   }
 
   /** Leitura interrompida por um reinício do processo não termina sozinha. */
@@ -76,6 +78,7 @@ export class RascunhosService implements OnApplicationBootstrap {
       where: { status: 'lendo', atualizadoEm: { lt: new Date(Date.now() - 5 * 60_000) } },
       data: { status: 'erro', erro: 'A leitura foi interrompida. Tente ler a receita de novo.' },
     });
+    await this.memoria.semearSeVazia().catch((e) => this.logger.warn(`Memória de casamentos não iniciada: ${e instanceof Error ? e.message : e}`));
   }
 
   async obter(id: string): Promise<Rascunho> {
@@ -357,6 +360,8 @@ export class RascunhosService implements OnApplicationBootstrap {
           segundosMontagem: (Date.now() - r.criadoEm.getTime()) / 1000,
         },
       });
+      // O produto que o atendente confirmou ou trocou vira a sugestão da próxima receita com o mesmo nome.
+      await this.memoria.aprender(dados).catch((e) => this.logger.warn(`Memória de casamentos não gravada: ${e instanceof Error ? e.message : e}`));
       this.auditoria.registrar(usuario, 'orcamento.enviar', numero ?? id, { rascunho: id, origem: r.origem, valorLiquido, origemNumero });
       return { rascunho: atualizado, resultado };
     } finally {

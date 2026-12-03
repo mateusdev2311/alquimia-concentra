@@ -24,6 +24,10 @@ export interface Componente {
   alerta?: string | null;
   /** Código que a IA sugeriu (para medir quanto o atendente corrigiu). */
   sugerido?: string | null;
+  /** Chave do nome que a IA leu (memória de casamentos): o que o atendente escolher fica aprendido para ela. */
+  chave?: string | null;
+  /** A sugestão veio do que a farmácia já escolheu antes para este nome (quantas vezes). */
+  aprendido?: number | null;
 }
 
 export interface Excipiente {

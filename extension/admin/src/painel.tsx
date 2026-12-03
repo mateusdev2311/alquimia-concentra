@@ -26,8 +26,18 @@ interface Atendente {
   leituras: number;
 }
 
+interface Troca {
+  lido: string;
+  sugerido: string | null;
+  sugeridoNome: string | null;
+  escolhido: string | null;
+  escolhidoNome: string | null;
+  vezes: number;
+}
+
 interface DadosPainel {
   dias: number;
+  trocas?: Troca[];
   atual: Resumo;
   anterior: Resumo;
   porDia: { dia: string; orcamentos: number; valor: number }[];
@@ -220,6 +230,47 @@ export function AbaPainel({ api }: { api: Api }) {
                       <td class="kt-num">{minutos(a.minutosMontagem)}</td>
                       <td class="kt-num">{inteiro(a.leituras)}</td>
                       <td class="kt-num">{inteiro(a.consultas)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div class="kt-secao" style={{ marginTop: '24px' }}>
+            <span class="kt-secao-icone">
+              <Icone nome="ia" />
+            </span>
+            <div>
+              <h2>Produtos trocados na revisão</h2>
+              <p class="kt-muted">
+                O que a IA leu, o produto que ela sugeriu e o que o atendente pôs no lugar. Cada troca enviada ensina a integração: na próxima receita com o mesmo nome,
+                vem o produto escolhido.
+              </p>
+            </div>
+          </div>
+          {!dados.trocas?.length ? (
+            <Vazio icone="check" titulo="Nenhuma troca no período">
+              Aparece aqui quando um atendente troca o produto sugerido pela leitura e envia o orçamento.
+            </Vazio>
+          ) : (
+            <div class="kt-tabela-card kt-tabela-rolagem">
+              <table class="kt-tabela">
+                <thead>
+                  <tr>
+                    <th>Lido na receita</th>
+                    <th>Sugerido pela IA</th>
+                    <th>Escolhido pelo atendente</th>
+                    <th class="kt-num">Vezes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dados.trocas.map((t) => (
+                    <tr key={`${t.lido}|${t.sugerido}|${t.escolhido}`}>
+                      <td>{t.lido}</td>
+                      <td class="kt-muted">{t.sugerido ? `${t.sugeridoNome ?? 'Produto'} (${t.sugerido})` : 'Nenhum'}</td>
+                      <td>{t.escolhido ? `${t.escolhidoNome ?? 'Produto'} (${t.escolhido})` : 'Nenhum'}</td>
+                      <td class="kt-num">{inteiro(t.vezes)}</td>
                     </tr>
                   ))}
                 </tbody>

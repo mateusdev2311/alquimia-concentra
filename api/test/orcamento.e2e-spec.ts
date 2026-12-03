@@ -338,6 +338,39 @@ describe('receita → orçamento (leitura pela IA da Kentro)', () => {
     expect(lista.body.rascunhos[0].origem).toBe('automacao');
   });
 
+  it('aprende com a troca do atendente: a próxima receita com o mesmo ativo já vem com o produto escolhido', async () => {
+    const caminho = await prepararCadastro();
+    const ler = async (corpo: object) => {
+      const r = await request(app.getHttpServer()).post(caminho).send(corpo).expect(200);
+      return (await request(app.getHttpServer()).get(`/v1/rascunhos/${r.body.id}`).set(H).expect(200)).body;
+    };
+    const lido = await ler({ chatId: '60', leitura: LEITURA, arquivoId: '9100', telefone: '5511991234567' });
+    expect(lido.dados.formulas[0].componentes[0]).toMatchObject({ codigo: '00101477', sugerido: '00101477', aprendido: null });
+
+    // O atendente troca a matéria-prima sugerida e envia.
+    const [formula] = lido.dados.formulas;
+    const trocado = {
+      ...lido.dados,
+      formulas: [{ ...formula, tipo: '010100', componentes: [{ ...formula.componentes[0], codigo: '00050337', nome: 'VIT D3 PURA(P/NOTA FISCAL)' }] }],
+    };
+    await request(app.getHttpServer()).put(`/v1/rascunhos/${lido.id}`).set(H).send({ dados: trocado }).expect(200);
+    await request(app.getHttpServer()).post(`/v1/rascunhos/${lido.id}/enviar`).set(H).send({ confirmado: true }).expect(201);
+
+    // Outra receita, escrita de outro jeito ("Vitamina D3 50.000 UI"): a dose não muda o produto.
+    const outra = { ...LEITURA, itens: [{ ...LEITURA.itens[0], componentes: [{ ...LEITURA.itens[0].componentes[0], dosagem: 50000, texto_original: 'Vitamina D3 50.000 UI' }] }] };
+    const segunda = await ler({ chatId: '61', leitura: outra, arquivoId: '9101', telefone: '5511991234567' });
+    const componente = segunda.dados.formulas[0].componentes[0];
+    expect(componente).toMatchObject({ codigo: '00050337', aprendido: 1, alerta: null });
+    // A busca continua nas alternativas, sem repetir o escolhido.
+    expect(componente.alternativas.map((a: { codigo: string }) => a.codigo)).toEqual(['00050337', '00101477']);
+
+    // O painel do admin mostra a troca.
+    const painel = await request(app.getHttpServer()).get('/v1/admin/painel').set({ 'X-Alquimia-Chave': chaveAdmin }).expect(200);
+    expect(painel.body.trocas).toEqual([
+      { lido: 'Vit D3 2.000UI', sugerido: '00101477', sugeridoNome: 'VIT D3 (DIL.P/CAPSULA)', escolhido: '00050337', escolhidoNome: 'VIT D3 PURA(P/NOTA FISCAL)', vezes: 1 },
+    ]);
+  });
+
   it('recusa token errado e leitura que não é JSON', async () => {
     const caminho = await prepararCadastro();
     await request(app.getHttpServer()).post('/v1/kentro/leitura/token-errado').send({ chatId: '59', leitura: {} }).expect(401);

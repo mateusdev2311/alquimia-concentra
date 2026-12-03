@@ -1,4 +1,5 @@
 import { IndiceCatalogo, ItemCatalogo, tokens } from '../src/catalogo/busca';
+import { chaveLeitura, licoes, trocasDaIa } from '../src/ia/memoria';
 import { interpretarLeitura } from '../src/ia/leitura';
 import { chaveTelefone, normalizar } from '../src/comum/texto';
 import { mensagemDeErro } from '../src/concentra/concentra.client';
@@ -309,5 +310,47 @@ describe('leitura vinda da automação da Kentro', () => {
   it('devolve null quando não é JSON', () => {
     expect(interpretarLeitura('desculpe, não consegui ler')).toBeNull();
     expect(interpretarLeitura(null)).toBeNull();
+  });
+});
+
+describe('memória de casamentos', () => {
+  it('chave do nome lido: sem dose, sem abreviação e sem depender da ordem', () => {
+    expect(chaveLeitura('Vit D3 2.000UI', 'manipulado')).toBe('M:D3 VITAMINA');
+    expect(chaveLeitura('Vitamina D 3 50.000 UI', 'manipulado')).toBe('M:D3 VITAMINA');
+    expect(chaveLeitura('Cloridrato de Sertralina 50mg', 'manipulado')).toBe(chaveLeitura('Sertralina HCl', 'manipulado'));
+    expect(chaveLeitura('Minoxidil 5%', 'manipulado')).toBe('M:MINOXIDIL');
+    // Produto acabado: a dose distingue o produto.
+    expect(chaveLeitura('Omeprazol 20 mg', 'acabado')).not.toBe(chaveLeitura('Omeprazol 40 mg', 'acabado'));
+    expect(chaveLeitura('2.000 UI', 'manipulado')).toBeNull();
+  });
+
+  const orcamento = (componentes: object[], tipoItem = 'manipulado') =>
+    ({ formulas: [{ tipoItem, componentes }] }) as unknown as Parameters<typeof licoes>[0];
+
+  it('aprende só o que veio da leitura e tem código', () => {
+    const l = licoes(
+      orcamento([
+        { lido: 'Vit D3 2.000UI', chave: 'M:D3 VITAMINA', codigo: '1', sugerido: '2' },
+        { lido: 'Biotina 1%', chave: 'M:BIOTINA', codigo: '3', sugerido: '3' },
+        { lido: null, codigo: '4' },
+        { lido: 'Coisa ilegível', codigo: null },
+      ]),
+    );
+    expect(l).toEqual([
+      { chave: 'M:D3 VITAMINA', codigo: '1' },
+      { chave: 'M:BIOTINA', codigo: '3' },
+    ]);
+  });
+
+  it('lista as trocas do atendente, as mais repetidas primeiro', () => {
+    const troca = { lido: 'Vit D3 2.000UI', sugerido: '2', codigo: '1' };
+    const trocas = trocasDaIa([
+      orcamento([troca, { lido: 'Biotina 1%', sugerido: '3', codigo: '3' }]),
+      orcamento([{ ...troca, lido: 'Vitamina D3 5.000 UI' }, { lido: 'Zinco', sugerido: '5', codigo: '6' }]),
+    ]);
+    expect(trocas).toEqual([
+      { lido: 'Vit D3 2.000UI', sugerido: '2', escolhido: '1', vezes: 2 },
+      { lido: 'Zinco', sugerido: '5', escolhido: '6', vezes: 1 },
+    ]);
   });
 });

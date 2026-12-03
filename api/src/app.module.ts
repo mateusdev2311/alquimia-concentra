@@ -16,6 +16,7 @@ import { StatusService } from './consultas/status.service';
 import { ConfiguracoesService } from './orcamento/configuracoes.service';
 import { RascunhosController } from './orcamento/rascunhos.controller';
 import { RascunhosService } from './orcamento/rascunhos.service';
+import { MemoriaCasamentos } from './ia/memoria';
 import { WebhookKentroController } from './orcamento/webhook-kentro.controller';
 import { SaudeController } from './saude/saude.controller';
 
@@ -45,6 +46,7 @@ export class AppModule {
         AuditoriaService,
         ConfiguracoesService,
         RascunhosService,
+        MemoriaCasamentos,
       ],
       controllers: [SaudeController, ExtensaoController, AtivacaoController, ConsultasController, RascunhosController, WebhookKentroController, AdminController],
     };

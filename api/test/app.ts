@@ -36,7 +36,7 @@ export async function limparBanco(prisma: PrismaClient): Promise<void> {
   for (let tentativa = 1; ; tentativa++) {
     try {
       await prisma.$executeRawUnsafe(
-        'TRUNCATE produtos, prescritores, clientes, rascunhos, orcamentos_enviados, eventos, configuracoes, sincronizacoes',
+        'TRUNCATE produtos, prescritores, clientes, rascunhos, orcamentos_enviados, eventos, configuracoes, sincronizacoes, casamentos_aprendidos',
       );
       return;
     } catch (erro) {

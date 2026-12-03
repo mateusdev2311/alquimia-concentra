@@ -5,6 +5,7 @@ import { CatalogoService } from '../catalogo/catalogo.service';
 import { ConfiguracoesService } from '../orcamento/configuracoes.service';
 import { Componente, Formula, unidadeNormalizada } from '../orcamento/modelo';
 import { ItemLido } from './leitura';
+import { Aprendido, chaveLeitura, MemoriaCasamentos } from './memoria';
 
 /** Abaixo disto o componente fica destacado para o atendente conferir. */
 export const CONFIANCA_MINIMA = 0.7;
@@ -21,7 +22,7 @@ const PORTARIAS: Record<string, string> = {
 };
 
 function alternativas(achados: Achado[]) {
-  return achados.slice(0, 5).map((a) => ({
+  return achados.slice(0, 6).map((a) => ({
     codigo: a.item.codigo,
     descricao: a.item.descricao,
     unidade: a.item.unidade || null,
@@ -38,7 +39,33 @@ export class Casamento {
   constructor(
     private readonly catalogo: CatalogoService,
     private readonly configuracoes: ConfiguracoesService,
+    private readonly memoria?: MemoriaCasamentos,
   ) {}
+
+  /** Ativo de fórmula é matéria-prima (família 00). Só se não houver nenhuma, olha o resto do cadastro. */
+  private buscarAtivo(nome: string): Achado[] {
+    const materiaPrima = this.catalogo.buscar(nome, { limite: 6, apenasFamilias: ['00'] });
+    return materiaPrima.length ? materiaPrima : this.catalogo.buscar(nome, { limite: 6, familias: ['00'] });
+  }
+
+  /**
+   * O que a farmácia já escolheu para algum dos nomes (o nome que a IA escreveu ou a linha original),
+   * desde que o produto continue ativo no cadastro. Vira o primeiro da lista, à frente da busca.
+   */
+  private comMemoria(chaves: (string | null)[], memoria: Map<string, Aprendido>, achados: Achado[]): { achados: Achado[]; aprendido: Aprendido | null } {
+    for (const chave of chaves) {
+      const a = chave ? memoria.get(chave) : undefined;
+      const item = a ? this.catalogo.produto(a.codigo) : undefined;
+      if (!a || !item || item.excluido) continue;
+      return { achados: [{ item, pontuacao: 1, viaSinonimo: null }, ...achados.filter((x) => x.item.codigo !== item.codigo)], aprendido: a };
+    }
+    return { achados, aprendido: null };
+  }
+
+  private async lembrar(chaves: (string | null)[]): Promise<Map<string, Aprendido>> {
+    if (!this.memoria) return new Map();
+    return this.memoria.consultar(chaves.filter((c): c is string => !!c));
+  }
 
   async formula(item: ItemLido): Promise<Formula> {
     return item.tipo_item === 'acabado' ? this.acabado(item) : this.manipulado(item);
@@ -46,8 +73,11 @@ export class Casamento {
 
   private async manipulado(item: ItemLido): Promise<Formula> {
     const tipo = await this.configuracoes.tipoDaForma(item.forma_farmaceutica, 'manipulado');
+    const chavesDe = (c: ItemLido['componentes'][number]) => [chaveLeitura(c.nome, 'manipulado'), chaveLeitura(c.texto_original, 'manipulado')];
+    const memoria = await this.lembrar(item.componentes.flatMap(chavesDe));
     const componentes = item.componentes.map((c): Componente => {
-      const achados = this.catalogo.buscar(c.nome, { limite: 6, familias: ['00'] });
+      const chaves = chavesDe(c);
+      const { achados, aprendido } = this.comMemoria(chaves, memoria, this.buscarAtivo(c.nome));
       const melhor = achados[0];
       const confianca = Math.min(c.confianca ?? 0, melhor?.pontuacao ?? 0);
       const alertas: string[] = [];
@@ -68,6 +98,8 @@ export class Casamento {
         alternativas: alternativas(achados),
         alerta: alertas.join(' ') || null,
         sugerido: melhor?.item.codigo ?? null,
+        chave: chaves[0],
+        aprendido: aprendido?.vezes ?? null,
       };
     });
     const alertas: string[] = [];
@@ -96,9 +128,11 @@ export class Casamento {
   private async acabado(item: ItemLido): Promise<Formula> {
     const tipo = await this.configuracoes.tipoDaForma(null, 'acabado');
     const consulta = [item.nome_produto, item.apresentacao].filter(Boolean).join(' ');
-    let achados = consulta ? this.catalogo.buscar(consulta, { limite: 6, apenasFamilias: ['10', '15'] }) : [];
+    let encontrados = consulta ? this.catalogo.buscar(consulta, { limite: 6, apenasFamilias: ['10', '15'] }) : [];
     // Produto pronto que a farmácia também cadastra como matéria-prima em UN (ex.: "OMEPRAZOL 20MG 30CAP").
-    if (!achados.length && consulta) achados = this.catalogo.buscar(consulta, { limite: 6 }).filter((a) => a.item.unidade === 'UN');
+    if (!encontrados.length && consulta) encontrados = this.catalogo.buscar(consulta, { limite: 6 }).filter((a) => a.item.unidade === 'UN');
+    const chaves = [chaveLeitura(consulta, 'acabado')];
+    const { achados, aprendido } = this.comMemoria(chaves, await this.lembrar(chaves), encontrados);
     const melhor = achados[0];
     const confianca = Math.min(item.confianca ?? 0, melhor?.pontuacao ?? 0);
     const alertas: string[] = [];
@@ -131,6 +165,8 @@ export class Casamento {
           alternativas: alternativas(achados),
           alerta: null,
           sugerido: melhor?.item.codigo ?? null,
+          chave: chaves[0],
+          aprendido: aprendido?.vezes ?? null,
         },
       ],
       excipiente: null,

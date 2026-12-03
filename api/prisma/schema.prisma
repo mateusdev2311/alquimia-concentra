@@ -105,6 +105,19 @@ model Rascunho {
   @@map("rascunhos")
 }
 
+/// O produto que a farmácia escolheu para cada jeito de escrever um ativo na receita.
+/// Aprendido nos orçamentos enviados; na próxima leitura vale mais que a busca por nome parecido.
+model CasamentoAprendido {
+  /// "M:" (fórmula) ou "A:" (acabado) + palavras do nome lido, sem dose, em ordem alfabética.
+  chave     String
+  codigo    String
+  vezes     Int      @default(1)
+  ultimoUso DateTime @default(now()) @map("ultimo_uso")
+
+  @@id([chave, codigo])
+  @@map("casamentos_aprendidos")
+}
+
 /// Orçamento gravado no ERP pela integração: só o que os gráficos precisam, sem dados do paciente.
 model OrcamentoEnviado {
   id            String         @id @default(uuid()) @db.Uuid

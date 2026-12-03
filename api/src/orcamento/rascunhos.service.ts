@@ -330,7 +330,7 @@ export class RascunhosService implements OnApplicationBootstrap {
       const origemNumero = daResposta ? 'resposta' : numero ? 'listagem' : 'nao_localizado';
 
       const { modeloMensagem } = await this.configuracoes.ler();
-      const mensagem = renderizar(modeloMensagem, valoresDaMensagem({ dados, numero, valorLiquido, valorBruto, atendente: usuario.nome }));
+      const mensagem = renderizar(modeloMensagem, valoresDaMensagem({ dados, numero, valorLiquido, valorBruto, atendente: usuario.nome, rotulos: await this.rotulos(dados) }));
       const resultado: ResultadoEnvio = { numero, valorLiquido, valorBruto, enviadoEm: new Date().toISOString(), mensagem };
 
       const atualizado = await this.prisma.rascunho.update({
@@ -399,6 +399,14 @@ export class RascunhosService implements OnApplicationBootstrap {
     }
   }
 
+  /** Nome para o cliente (descricao_rotulo) dos produtos do orçamento, pela cópia local do cadastro. */
+  private async rotulos(dados: DadosOrcamento): Promise<Map<string, string>> {
+    const codigos = [...new Set(dados.formulas.flatMap((f) => f.componentes.map((c) => c.codigo)).filter((c): c is string => !!c))];
+    if (!codigos.length) return new Map();
+    const achados = await this.prisma.produto.findMany({ where: { codigo: { in: codigos }, descricaoRotulo: { not: null } }, select: { codigo: true, descricaoRotulo: true } });
+    return new Map(achados.filter((p) => p.descricaoRotulo?.trim()).map((p) => [p.codigo, p.descricaoRotulo!]));
+  }
+
   /** Mensagem de novo (o atendente pode reenviar o resumo no chat). */
   async mensagem(id: string): Promise<string> {
     const r = await this.obter(id);
@@ -407,7 +415,14 @@ export class RascunhosService implements OnApplicationBootstrap {
     const res = dados.resultado;
     return renderizar(
       modeloMensagem,
-      valoresDaMensagem({ dados, numero: res?.numero ?? null, valorLiquido: res?.valorLiquido ?? null, valorBruto: res?.valorBruto ?? null, atendente: r.usuarioNome }),
+      valoresDaMensagem({
+        dados,
+        numero: res?.numero ?? null,
+        valorLiquido: res?.valorLiquido ?? null,
+        valorBruto: res?.valorBruto ?? null,
+        atendente: r.usuarioNome,
+        rotulos: await this.rotulos(dados),
+      }),
     );
   }
 

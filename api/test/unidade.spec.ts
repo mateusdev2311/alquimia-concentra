@@ -113,6 +113,24 @@ describe('busca no cadastro', () => {
     expect(indice.buscar('ácido glicólico')[0].item.codigo).toBe('4');
   });
 
+  it('acha o produto pelo rótulo (nome para o cliente), sem repetir e sem driblar o "evitar"', () => {
+    const comRotulo = new IndiceCatalogo();
+    comRotulo.carregar([
+      item('1', 'COLAG HIDROL TIPO II (DIL)', { descricaoRotulo: 'COLAGENO TIPO 2' }),
+      item('2', 'COLAG HIDROL PURO(P/NOTA FISCAL)', { descricaoRotulo: 'COLAGENO TIPO 2 PURO' }),
+      item('3', 'GLUCOSAMINA SULF'),
+    ]);
+    const achados = comRotulo.buscar('colageno tipo 2');
+    expect(achados[0].item.codigo).toBe('1');
+    expect(achados.filter((a) => a.item.codigo === '1')).toHaveLength(1);
+    expect(comRotulo.tamanho).toBe(3);
+    // Sem o rótulo, o nome da receita só casa de leve (confiança baixa, o atendente teria de conferir).
+    const semRotulo = new IndiceCatalogo();
+    semRotulo.carregar([item('1', 'COLAG HIDROL TIPO II (DIL)')]);
+    expect(achados[0].pontuacao).toBeGreaterThan(0.9);
+    expect(semRotulo.buscar('colageno tipo 2')[0]?.pontuacao ?? 0).toBeLessThan(0.6);
+  });
+
   it('troca o sinônimo pelo produto principal', () => {
     const [a] = indice.buscar('magnésio glicina');
     expect(a.item.codigo).toBe('6');
@@ -253,6 +271,24 @@ describe('orçamento', () => {
     expect(texto).toContain('*2. Minoxidil A 5% 100ml* — 2 un.');
     expect(texto.replace(/ /g, ' ')).toContain('R$ 142,90');
     expect(renderizar('{{#numero}}nº {{numero}}{{/numero}} {{desconhecida}}', { ...valores, numero: '0964601' })).toBe('nº 0964601 {{desconhecida}}');
+  });
+
+  it('usa o rótulo do produto na mensagem quando a Concentra preencheu', () => {
+    const rotulos = new Map([
+      ['00101477', 'VITAMINA D3'],
+      ['10000219', 'Minoxidil 5% Solução Capilar 100 mL'],
+    ]);
+    const texto = renderizar(MODELO_PADRAO, valoresDaMensagem({ dados: dados(), numero: null, valorLiquido: 142.9, valorBruto: 158, atendente: 'Thais', rotulos }));
+    expect(texto).toContain('• Vitamina D3 2.000 UI');
+    expect(texto).toContain('*2. Minoxidil 5% Solução Capilar 100 mL* — 2 un.');
+    expect(texto).not.toContain('Vit D3');
+  });
+
+  it('lê o descricao_rotulo do cadastro de produtos (vazio = sem rótulo)', () => {
+    const base = { codigo: '00101477', descricao: 'VIT D3 (DIL.P/CAPSULA)', familia: '00', unidade: 'G', custo: 1, fator_de_preco: 2 };
+    expect(produtoCadastro({ ...base, descricao_rotulo: ' VITAMINA D3 ' })?.descricaoRotulo).toBe('VITAMINA D3');
+    expect(produtoCadastro({ ...base, descricao_rotulo: '   ' })?.descricaoRotulo).toBeNull();
+    expect(produtoCadastro(base)?.descricaoRotulo).toBeNull();
   });
 
   it('normaliza nomes como a Concentra', () => {

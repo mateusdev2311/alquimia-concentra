@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { mensagemDeErro } from '../../comum/api';
 import { Aviso, Avatar, Carregando, Secao, Vazio } from '../../comum/componentes';
@@ -80,7 +81,121 @@ export function CartaoCliente({ cliente }: { cliente: Cliente }) {
   );
 }
 
-export function ListaOrcamentos({ orcamentos }: { orcamentos: Orcamento[] }) {
+interface ComponenteOrcamento {
+  cod?: string;
+  descricao?: string;
+  qtd?: number | string;
+  unidade?: string;
+  controlado?: boolean;
+}
+
+type DetalheOrcamento = Record<string, unknown> & { componentes?: ComponenteOrcamento[] };
+
+const CAMPOS_ORCAMENTO: [string, string][] = [
+  ['data', 'Data'],
+  ['data_validade', 'Validade'],
+  ['nome_paciente', 'Paciente'],
+  ['fone_paciente', 'Telefone'],
+  ['prescritor', 'Prescritor'],
+  ['crm', 'CRM'],
+  ['tipo_formula', 'Tipo'],
+  ['posologia', 'Posologia'],
+  ['nome_vendedor', 'Vendedor'],
+  ['desc_confirmador', 'Confirmador'],
+  ['descricao_fil', 'Filial'],
+  ['dt_retirada', 'Retirada'],
+];
+
+function dataBr(v: unknown): string {
+  const s = String(v);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+}
+
+function DetalhesOrcamento({ numero, api }: { numero: string; api: Contexto['api'] }) {
+  const [estado, setEstado] = useState<{ tipo: 'buscando' } | { tipo: 'erro'; mensagem: string } | { tipo: 'ok'; dados: DetalheOrcamento } | null>(null);
+  const [aberto, setAberto] = useState(false);
+
+  const alternar = async () => {
+    const abrir = !aberto;
+    setAberto(abrir);
+    if (!abrir || estado?.tipo === 'ok' || estado?.tipo === 'buscando') return;
+    setEstado({ tipo: 'buscando' });
+    try {
+      const r = await api<{ orcamento: DetalheOrcamento }>(`/v1/orcamentos/${encodeURIComponent(numero)}`);
+      setEstado({ tipo: 'ok', dados: r.orcamento });
+    } catch (e) {
+      setEstado({ tipo: 'erro', mensagem: mensagemDeErro(e) });
+    }
+  };
+
+  const d = estado?.tipo === 'ok' ? estado.dados : null;
+  const qsp = d?.qsp != null ? `${String(d.qsp)}${d.unidade ? ` ${String(d.unidade).toLowerCase()}` : ''}` : null;
+  const desconto = typeof d?.desconto === 'number' && d.desconto > 0 ? d.desconto : null;
+
+  return (
+    <div style={{ marginTop: '6px' }}>
+      <button type="button" class="kt-botao kt-botao-secundario kt-botao-pequeno" onClick={alternar} aria-expanded={aberto}>
+        {aberto ? 'Fechar detalhes' : 'Ver detalhes'}
+      </button>
+      {aberto && (
+        <div style={{ marginTop: '8px' }}>
+          {estado?.tipo === 'buscando' && <Carregando texto="Consultando o Concentra…" />}
+          {estado?.tipo === 'erro' && <Aviso tipo="erro">{estado.mensagem}</Aviso>}
+          {d && (
+            <>
+              <dl class="kt-dados">
+                {CAMPOS_ORCAMENTO.filter(([k]) => d[k] != null && String(d[k]).trim()).map(([k, rotulo]) => (
+                  <Fragment key={k}>
+                    <dt>{rotulo}</dt>
+                    <dd>{k.startsWith('data') || k.startsWith('dt_') ? dataBr(d[k]) : String(d[k])}</dd>
+                  </Fragment>
+                ))}
+                {qsp && (
+                  <>
+                    <dt>QSP</dt>
+                    <dd>{qsp}</dd>
+                  </>
+                )}
+                {d.entrega_retirada != null && (
+                  <>
+                    <dt>Entrega</dt>
+                    <dd>{Number(d.entrega_retirada) === 1 ? 'Entrega' : 'Retirada na loja'}</dd>
+                  </>
+                )}
+                {typeof d.valor === 'number' && (
+                  <>
+                    <dt>Valor</dt>
+                    <dd>{dinheiro(d.valor)}</dd>
+                  </>
+                )}
+                {desconto != null && (
+                  <>
+                    <dt>Desconto</dt>
+                    <dd>{dinheiro(desconto)}</dd>
+                  </>
+                )}
+              </dl>
+              {d.componentes?.length ? (
+                <ul class="kt-itens" style={{ marginTop: '8px' }}>
+                  {d.componentes.map((c, i) => (
+                    <li key={i}>
+                      {c.descricao} — {c.qtd} {c.unidade}
+                      {c.controlado ? ' · CONTROLADO' : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Com `api`, cada orçamento ganha "Ver detalhes" (retorna_dados_completos_orcamento). */
+export function ListaOrcamentos({ orcamentos, api }: { orcamentos: Orcamento[]; api?: Contexto['api'] }) {
   return (
     <ul class="kt-lista">
       {orcamentos.map((o) => (
@@ -99,6 +214,7 @@ export function ListaOrcamentos({ orcamentos }: { orcamentos: Orcamento[] }) {
               ))}
             </ul>
           )}
+          {api && <DetalhesOrcamento numero={o.numero} api={api} />}
         </li>
       ))}
     </ul>
@@ -190,7 +306,7 @@ export function AbaCliente({ ctx, painel }: { ctx: Contexto; painel: Painel }) {
 
       {recentes.length > 0 && (
         <Secao icone="historico" titulo="Orçamentos recentes" descricao="Últimos 11 dias no Concentra.">
-          <ListaOrcamentos orcamentos={recentes} />
+          <ListaOrcamentos orcamentos={recentes} api={api} />
         </Secao>
       )}
       {painel.orcamentosErro && <Aviso tipo="erro">{painel.orcamentosErro}</Aviso>}

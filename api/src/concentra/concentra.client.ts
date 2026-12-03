@@ -7,6 +7,7 @@ import { ESPERAR, Esperar, Fetch, FETCH } from '../comum/fetch';
 const FUNCOES_LEITURA = [
   'retorna_imagem_receita',
   'retorna_dados_completos_receita',
+  'retorna_dados_completos_orcamento',
   'listar_info_produtos_por_data',
   'listar_info_clientes_por_data',
   'listar_info_clientes_por_ultima_compra',

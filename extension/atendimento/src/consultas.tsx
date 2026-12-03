@@ -172,7 +172,7 @@ function ConsultaOrcamentos({ ctx }: { ctx: Contexto }) {
         </button>
       </form>
       <Situacao estado={estado} />
-      {estado.tipo === 'ok' && (estado.dados.length ? <ListaOrcamentos orcamentos={estado.dados} /> : <Vazio icone="historico" titulo="Nenhum orçamento encontrado" />)}
+      {estado.tipo === 'ok' && (estado.dados.length ? <ListaOrcamentos orcamentos={estado.dados} api={ctx.api} /> : <Vazio icone="historico" titulo="Nenhum orçamento encontrado" />)}
     </Secao>
   );
 }

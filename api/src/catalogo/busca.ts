@@ -13,6 +13,8 @@ export interface ItemCatalogo {
   excluido: boolean;
   sinonimo: boolean;
   principal: string | null;
+  /** Nome para o cliente (descricao_rotulo); também entra na busca. */
+  descricaoRotulo?: string | null;
 }
 
 export interface Achado {
@@ -98,19 +100,28 @@ export class IndiceCatalogo {
   private porCodigo = new Map<string, ItemCatalogo>();
 
   get tamanho(): number {
-    return this.itens.length;
+    return this.porCodigo.size;
   }
 
   carregar(lista: ItemCatalogo[]): void {
     this.porCodigo = new Map(lista.map((i) => [i.codigo, i]));
-    this.itens = lista.map((item) => {
-      const norm = normalizar(item.descricao);
+    const indexar = (item: ItemCatalogo, texto: string, ajuste: number): Indexado => {
+      const norm = normalizar(texto);
       const principal = tokens(norm.replace(/\([^)]*\)?/g, ' '));
       const observacao = tokens((norm.match(/\(([^)]*)\)?/g) ?? []).join(' '));
       const toks = [...principal, ...observacao];
       const pesos = [...principal.map(() => 1), ...observacao.map(() => PESO_PARENTESES)];
-      const ajuste = (PREFERIR.test(norm) ? 0.05 : 0) - (EVITAR.test(norm) ? 0.15 : 0);
       return { item, norm, toks, pesos, tris: toks.map(trigramas), ajuste };
+    };
+    this.itens = lista.flatMap((item) => {
+      // Preferir/evitar vem sempre da descrição interna ("P/ NOTA FISCAL" continua evitado mesmo achado pelo rótulo).
+      const normDescricao = normalizar(item.descricao);
+      const ajuste = (PREFERIR.test(normDescricao) ? 0.05 : 0) - (EVITAR.test(normDescricao) ? 0.15 : 0);
+      const entradas = [indexar(item, item.descricao, ajuste)];
+      // O rótulo (nome para o cliente) costuma ser o nome escrito na receita: vira mais um jeito de achar o produto.
+      const rotulo = item.descricaoRotulo?.trim();
+      if (rotulo && normalizar(rotulo) !== normDescricao) entradas.push(indexar(item, rotulo, ajuste));
+      return entradas;
     });
   }
 

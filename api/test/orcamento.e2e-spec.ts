@@ -71,6 +71,14 @@ const falso = fetchFalso({
         { codigo: '070100', descricao: 'FLORAIS' },
       ];
     }
+    if (funcao === 'retorna_dados_completos_orcamento' && corpo.orc_num === '0964601') {
+      return {
+        orcamento: '0964601', data: '2026-12-02', nome_paciente: 'MARIA TESTE', prescritor: 'DR FULANO', crm: '134501',
+        logradouro: 'RUA X', numero: '100', custo: 50, valor: 142.9, desconto: 0, qsp: 60, unidade: 'CAPSULA',
+        posologia: '1 AO DIA', entrega_retirada: 0,
+        componentes: [{ cod: '00101477', descricao: 'VIT D3 (DIL.P/CAPSULA)', qtd: 2000, unidade: 'UI', controlado: false, lote: 'L1', fornecedor: '1' }],
+      };
+    }
     if (funcao === 'listar_orcamento_por_numero' && corpo.orcamento === '') {
       return [
         { numero: '0964601', tipo: 'Cápsulas', cliente: 'MARIA TESTE', valor: 142.9, vendedor: 'X', cpf: '', descricao: '', itens: [] },
@@ -159,6 +167,22 @@ describe('acesso', () => {
   });
 });
 
+describe('detalhes do orçamento', () => {
+  it('traz o orçamento completo sem custo nem endereço', async () => {
+    const r = await request(app.getHttpServer()).get('/v1/orcamentos/0964601').set(H).expect(200);
+    expect(r.body.orcamento).toMatchObject({ orcamento: '0964601', nome_paciente: 'MARIA TESTE', valor: 142.9, posologia: '1 AO DIA' });
+    expect(r.body.orcamento).not.toHaveProperty('custo');
+    expect(r.body.orcamento).not.toHaveProperty('logradouro');
+    expect(r.body.orcamento.componentes).toEqual([{ cod: '00101477', descricao: 'VIT D3 (DIL.P/CAPSULA)', qtd: 2000, unidade: 'UI', controlado: false }]);
+    expect(falso.chamadas.find((c) => c.corpo.funcao === 'retorna_dados_completos_orcamento')?.corpo).toMatchObject({ orc_num: '0964601' });
+  });
+
+  it('número que não existe dá 404 e número estranho dá 400', async () => {
+    await request(app.getHttpServer()).get('/v1/orcamentos/0000001').set(H).expect(404);
+    await request(app.getHttpServer()).get('/v1/orcamentos/12%3B').set(H).expect(400);
+  });
+});
+
 describe('envio ao Concentra', () => {
   it('exige a confirmação do atendente', async () => {
     const id = await rascunhoCompleto();
@@ -196,6 +220,17 @@ describe('envio ao Concentra', () => {
     expect(r.body.resultado.mensagem).toContain('nº 0966800');
     expect(falso.chamadas.filter((c) => c.corpo.funcao === 'listar_orcamento_por_numero')).toHaveLength(0);
     expect(await prisma.orcamentoEnviado.findFirstOrThrow()).toMatchObject({ numero: '0966800' });
+  });
+
+  it('usa o rótulo do produto na mensagem ao cliente', async () => {
+    await prisma.produto.create({
+      data: { codigo: '00101477', descricao: 'VIT D3 (DIL.P/CAPSULA)', descricaoRotulo: 'VITAMINA D3', familia: '00', unidade: 'G', preco: 1, controlado: false, portarias: [], excluido: false, sinonimo: false },
+    });
+    const id = await rascunhoCompleto();
+    const r = await request(app.getHttpServer()).post(`/v1/rascunhos/${id}/enviar`).set(H).send({ confirmado: true }).expect(201);
+    expect(r.body.resultado.mensagem).toContain('• Vitamina D3 2.000 UI');
+    // O Concentra continua recebendo o código; o nome interno não muda no envio.
+    expect(chamadasGerar()[0].corpo).toMatchObject({ formulas: [{ componentes: [{ codigo: '00101477' }] }] });
   });
 
   it('sem resposta da Concentra: não repete e bloqueia o reenvio sem "forçar"', async () => {

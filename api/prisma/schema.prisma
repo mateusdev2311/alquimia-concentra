@@ -11,6 +11,8 @@ datasource db {
 model Produto {
   codigo       String   @id
   descricao    String
+  /// Nome para o cliente (descricao_rotulo). Vazio: a mensagem usa a `descricao`, que é interna.
+  descricaoRotulo String? @map("descricao_rotulo")
   /// 00 matéria-prima (inclui cápsulas e excipientes), 05 embalagem, 10/15 produto acabado, 20 consumo.
   familia      String
   unidade      String

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
 import { AuditoriaService } from '../acesso/auditoria.service';
@@ -71,6 +71,24 @@ function aparado(valor: unknown): unknown {
   if (Array.isArray(valor)) return valor.map(aparado);
   if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, aparado(v)]));
   return valor;
+}
+
+/** Campos do orçamento completo que vão ao atendente (sem custo, sem endereço). */
+const CAMPOS_DETALHE_ORCAMENTO = [
+  'orcamento', 'data', 'data_validade', 'validade', 'nome_paciente', 'fone_paciente', 'prescritor', 'crm',
+  'tipo_formula', 'qsp', 'unidade', 'posologia', 'nome_vendedor', 'desc_confirmador', 'descricao_fil',
+  'entrega_retirada', 'dt_retirada', 'valor', 'desconto', 'adiantamento',
+] as const;
+const CAMPOS_COMPONENTE_ORCAMENTO = ['cod', 'descricao', 'qtd', 'unidade', 'controlado'] as const;
+
+function detalheOrcamento(registro: Record<string, unknown>): Record<string, unknown> {
+  const r = aparado(registro) as Record<string, unknown>;
+  const saida: Record<string, unknown> = {};
+  for (const k of CAMPOS_DETALHE_ORCAMENTO) if (r[k] != null && r[k] !== '') saida[k] = r[k];
+  saida.componentes = Array.isArray(r.componentes)
+    ? r.componentes.map((c) => Object.fromEntries(CAMPOS_COMPONENTE_ORCAMENTO.filter((k) => (c as Record<string, unknown>)?.[k] != null).map((k) => [k, (c as Record<string, unknown>)[k]])))
+    : [];
+  return saida;
 }
 
 @Controller('v1')
@@ -200,6 +218,21 @@ export class ConsultasController {
     const orcamentos = await this.orcamentos.buscar(normalizar(termo));
     this.auditoria.registrar(req.usuario, 'orcamento.buscar', /^\d+$/.test(termo) ? termo : null, { resultados: orcamentos.length });
     return { orcamentos: orcamentos.slice(0, 30) };
+  }
+
+  /**
+   * Orçamento completo (retorna_dados_completos_orcamento): posologia, componentes com dosagem,
+   * validade, vendedor, entrega. Custo e endereço ficam de fora: o atendente não precisa deles.
+   */
+  @Get('orcamentos/:numero')
+  async detalharOrcamento(@Param('numero') numero: string, @Req() req: RequisicaoAutenticada) {
+    const n = String(numero ?? '').trim().toUpperCase();
+    if (!/^[0-9A-Z]{4,12}$/.test(n)) throw new ErroApi(400, 'NUMERO_INVALIDO', 'Número de orçamento inválido.');
+    const corpo = await this.concentra.chamar('retorna_dados_completos_orcamento', { orc_num: n });
+    const registro = comoLista<Record<string, unknown>>(corpo)[0];
+    if (!registro) throw new ErroApi(404, 'ORCAMENTO_NAO_ENCONTRADO', 'Orçamento não encontrado no Concentra.');
+    this.auditoria.registrar(req.usuario, 'orcamento.detalhar', n);
+    return { orcamento: detalheOrcamento(registro) };
   }
 
   /** Busca no espelho local (tolerante a erro); sem espelho ainda, cai na busca da Concentra. */

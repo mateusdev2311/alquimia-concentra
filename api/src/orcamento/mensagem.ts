@@ -37,13 +37,26 @@ function titulo(texto: string): string {
   return texto.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, espaco: string, letra: string) => espaco + letra.toUpperCase());
 }
 
-function linhaFormula(f: Formula, i: number): string {
+/** Código do produto → descricao_rotulo (nome para o cliente). */
+export type Rotulos = ReadonlyMap<string, string>;
+
+/**
+ * Nome do produto na mensagem: o rótulo, se a Concentra preencheu; senão a descrição do cadastro
+ * (interna). Rótulo escrito com minúsculas fica como a farmácia escreveu; tudo em maiúsculas vira título.
+ */
+function nomeParaCliente(c: { codigo: string | null; nome: string | null; lido: string | null } | undefined, rotulos: Rotulos, padrao: string): string {
+  const rotulo = c?.codigo ? rotulos.get(c.codigo)?.trim() : undefined;
+  if (rotulo) return /\p{Ll}/u.test(rotulo) ? rotulo : titulo(rotulo);
+  return titulo(c?.nome ?? c?.lido ?? padrao);
+}
+
+function linhaFormula(f: Formula, i: number, rotulos: Rotulos): string {
   if (f.tipoItem === 'acabado') {
     const c = f.componentes[0];
-    return `*${i + 1}. ${titulo(c?.nome ?? c?.lido ?? 'Produto')}* — ${numero(f.quantidade)} un.`;
+    return `*${i + 1}. ${nomeParaCliente(c, rotulos, 'Produto')}* — ${numero(f.quantidade)} un.`;
   }
   const cabeca = `*${i + 1}. ${f.forma ? titulo(f.forma) : 'Fórmula manipulada'}${f.qsp ? ` — ${numero(f.qsp)}${f.unidadeQsp ? ` ${f.unidadeQsp}` : ''}` : ''}*`;
-  const componentes = f.componentes.map((c) => `• ${titulo(c.nome ?? c.lido ?? '')} ${numero(c.dosagem)}${c.unidade ? ` ${c.unidade.toLowerCase() === 'ui' ? 'UI' : c.unidade.toLowerCase()}` : ''}`);
+  const componentes = f.componentes.map((c) => `• ${nomeParaCliente(c, rotulos, '')} ${numero(c.dosagem)}${c.unidade ? ` ${c.unidade.toLowerCase() === 'ui' ? 'UI' : c.unidade.toLowerCase()}` : ''}`);
   const posologia = f.posologia ? [`_${f.posologia}_`] : [];
   return [cabeca, ...componentes, ...posologia].join('\n');
 }
@@ -55,6 +68,8 @@ export interface ContextoMensagem {
   valorBruto: number | null;
   atendente: string | null;
   agora?: Date;
+  /** Rótulos dos produtos do orçamento; sem eles, a mensagem usa a descrição do cadastro. */
+  rotulos?: Rotulos;
 }
 
 export function valoresDaMensagem(ctx: ContextoMensagem): Record<string, string> {
@@ -66,7 +81,7 @@ export function valoresDaMensagem(ctx: ContextoMensagem): Record<string, string>
     prescritor: titulo(dados.prescritor.trim()),
     crm: dados.crm,
     numero: ctx.numero ?? '',
-    formulas: dados.formulas.map(linhaFormula).join('\n\n'),
+    formulas: dados.formulas.map((f, i) => linhaFormula(f, i, ctx.rotulos ?? new Map())).join('\n\n'),
     quantidade_itens: String(dados.formulas.length),
     valor_liquido: ctx.valorLiquido != null ? moeda.format(ctx.valorLiquido) : '',
     valor_bruto: ctx.valorBruto != null ? moeda.format(ctx.valorBruto) : '',

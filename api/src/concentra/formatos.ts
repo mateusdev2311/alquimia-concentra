@@ -202,6 +202,8 @@ export function prescritor(r: Record<string, unknown>): PrescritorConcentra | nu
 export interface ProdutoCadastro {
   codigo: string;
   descricao: string;
+  /** Nome para o cliente; null quando a Concentra não preencheu. */
+  descricaoRotulo: string | null;
   familia: string;
   unidade: string;
   preco: number;
@@ -223,6 +225,7 @@ export function produtoCadastro(r: Record<string, unknown>): ProdutoCadastro | n
   return {
     codigo,
     descricao,
+    descricaoRotulo: limpo(r.descricao_rotulo),
     familia: limpo(r.familia) ?? '',
     unidade: limpo(r.unidade) ?? '',
     preco: Number.isFinite(custo) && Number.isFinite(fator) ? custo * fator : 0,

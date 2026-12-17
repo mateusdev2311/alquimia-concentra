@@ -15,7 +15,9 @@ Atualizado em 02/12/2026 com as respostas do Marcelo ao e-mail do mesmo dia.
 4. **`descricao_rotulo` na lista de produtos** (proposta da Concentra, 02/12/2026). A integração já grava o campo, usa na mensagem ao cliente e na busca de produtos, inclusive na leitura de receita pela IA (03/12/2026). Quando entra no ar? Preencher o campo altera a data de alteração do produto? Vem também no `listar_produtos_por_descricao`?
 5. **Receitas de um cliente** (por id ou CPF). Hoje só por período (`retornar_dados_receitas_periodo`, até 10 dias).
 6. **Convênios:** existe uma lista dos valores aceitos em `convenio`? Por decisão da farmácia, hoje ele vai sempre vazio.
-7. **Erros chegam com HTTP 200** e dentro de uma lista (`[{"erro": "..."}]`). A documentação diz `{"erro": ...}`. Ok manter, mas é bom documentar.
+7. **Orçamento sem prescritor** (17/12/2026). A farmácia pediu para gravar orçamento de receita cortada, sem o médico. A integração passou a mandar `prescritor` e `crm` em branco nesse caso, ou o prescritor padrão configurado em Admin › Tipos. O `gerar_orcamento` aceita os dois em branco? Se não, qual cadastro usar ("prescritor não informado")?
+8. **"Erro de execução do ambiente harbour" num creme** (16/12/2026): fórmula com componente em % e excipiente CREME CR-2 (NAO IONICO), código 00050007. O tipo estava preenchido. Desde 17/12, a auditoria mostra o que foi enviado em cada recusa. Mandar esse resumo à Concentra no próximo caso. Perguntar se a base do creme vai como `excipiente` e em que unidade e quantidade.
+9. **Erros chegam com HTTP 200** e dentro de uma lista (`[{"erro": "..."}]`). A documentação diz `{"erro": ...}`. Ok manter, mas é bom documentar.
 
 ### Resolvidos
 

@@ -5,7 +5,7 @@ import { chaveTelefone, normalizar } from '../src/comum/texto';
 import { mensagemDeErro } from '../src/concentra/concentra.client';
 import { cliente, formulaF9, itemOrcamento, numeroOrcamentoGerado, orcamento, produtoCadastro, produtoDeDescricao, valorMonetario } from '../src/concentra/formatos';
 import { MODELO_PADRAO, renderizar, valoresDaMensagem } from '../src/orcamento/mensagem';
-import { completarTipos, corpoGerarOrcamento, DadosOrcamento, ehCapsula, unidadeNormalizada, validar } from '../src/orcamento/modelo';
+import { completarTipos, corpoGerarOrcamento, DadosOrcamento, ehCapsula, prescritorDoEnvio, resumoEnvio, unidadeNormalizada, validar } from '../src/orcamento/modelo';
 
 describe('telefone', () => {
   it('casa o número do WhatsApp com o cadastro com e sem o nono dígito', () => {
@@ -214,11 +214,9 @@ describe('orçamento', () => {
     const d = dados();
     d.formulas[0].componentes[0].codigo = null;
     d.formulas[0].qsp = null;
-    d.crm = '';
     const erros = validar(d);
     expect(erros).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('CRM'),
         expect.stringContaining('QSP'),
         expect.stringContaining('escolha o produto no cadastro'),
       ]),
@@ -226,6 +224,29 @@ describe('orçamento', () => {
     const completo = dados();
     completo.formulas[1].tipo = '090000';
     expect(validar(completo)).toEqual([]);
+  });
+
+  it('grava sem prescritor: receita cortada não barra o envio', () => {
+    const d = dados();
+    d.formulas[1].tipo = '090000';
+    d.prescritor = '';
+    d.crm = '';
+    expect(validar(d)).toEqual([]);
+    expect(corpoGerarOrcamento(d)).toMatchObject({ prescritor: '', crm: '' });
+    // Com prescritor padrão no admin, ele entra no lugar.
+    expect(corpoGerarOrcamento(d, { nome: 'Prescritor não informado', crm: '0099' })).toMatchObject({ prescritor: 'PRESCRITOR NÃO INFORMADO', crm: '99' });
+    // Só o nome: vai o nome, sem CRM (o padrão não mistura com o que o atendente escreveu).
+    expect(prescritorDoEnvio({ prescritor: 'dr fulano', crm: '' }, { nome: 'X', crm: '1' })).toEqual({ prescritor: 'DR FULANO', crm: '' });
+    // Padrão vazio = em branco.
+    expect(prescritorDoEnvio({ prescritor: ' ', crm: '' }, { nome: '', crm: '' })).toEqual({ prescritor: '', crm: '' });
+  });
+
+  it('resume o envio para a auditoria sem dados pessoais', () => {
+    const r = resumoEnvio(corpoGerarOrcamento({ ...dados(), prescritor: '', crm: '' }));
+    expect(r).toBe(
+      'F1 tipo 010100 qsp 60 dose 0 · 00101477 2000 UI · exc 00000970 60 G | F2 tipo - qsp 2 dose 0 · 10000219 2 UN (sem prescritor)',
+    );
+    expect(r).not.toMatch(/MARIA|991234567/);
   });
 
   it('não deixa cápsula ir como excipiente (o Concentra quebra o cálculo)', () => {

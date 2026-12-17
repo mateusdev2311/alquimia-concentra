@@ -113,9 +113,22 @@ export interface Configuracoes {
   tipos: TipoFormula[];
   /** Tipo usado para produto acabado quando a IA não sabe dizer qual. */
   tipoAcabadoPadrao: string;
+  /** Prescritor usado quando a receita não traz médico (nome e CRM em branco). Vazio = vai em branco. */
+  prescritorPadrao: { nome: string; crm: string };
 }
 
-const PADRAO: Configuracoes = { modeloMensagem: MODELO_PADRAO, tipos: TIPOS_PADRAO, tipoAcabadoPadrao: 'Produto balcão' };
+const PADRAO: Configuracoes = {
+  modeloMensagem: MODELO_PADRAO,
+  tipos: TIPOS_PADRAO,
+  tipoAcabadoPadrao: 'Produto balcão',
+  prescritorPadrao: { nome: '', crm: '' },
+};
+
+function lerPrescritorPadrao(valor: unknown): { nome: string; crm: string } {
+  if (!valor || typeof valor !== 'object') return PADRAO.prescritorPadrao;
+  const v = valor as Record<string, unknown>;
+  return { nome: String(v.nome ?? '').trim(), crm: String(v.crm ?? '').trim() };
+}
 
 @Injectable()
 export class ConfiguracoesService {
@@ -131,6 +144,7 @@ export class ConfiguracoesService {
       modeloMensagem: typeof valores.modeloMensagem === 'string' ? valores.modeloMensagem : PADRAO.modeloMensagem,
       tipos: Array.isArray(valores.tipos) ? (valores.tipos as unknown as TipoFormula[]) : PADRAO.tipos,
       tipoAcabadoPadrao: typeof valores.tipoAcabadoPadrao === 'string' ? valores.tipoAcabadoPadrao : PADRAO.tipoAcabadoPadrao,
+      prescritorPadrao: lerPrescritorPadrao(valores.prescritorPadrao),
     };
     return this.cache;
   }

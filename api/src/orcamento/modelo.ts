@@ -122,8 +122,8 @@ export function validar(dados: DadosOrcamento): string[] {
   const erros: string[] = [];
   if (!dados.paciente?.trim()) erros.push('Informe o nome do paciente.');
   if (digitos(dados.fone).length < 10) erros.push('Informe o telefone com DDD.');
-  if (!dados.prescritor?.trim()) erros.push('Informe o prescritor.');
-  if (!digitos(dados.crm)) erros.push('Informe o CRM (ou registro do conselho) do prescritor.');
+  // Prescritor e CRM são opcionais (pedido da farmácia, 17/12/2026): paciente manda a receita cortada,
+  // sem o médico, e o orçamento precisa sair mesmo assim. Sem eles, vale o prescritor padrão do admin.
   if (!dados.formulas?.length) erros.push('Inclua pelo menos uma fórmula ou produto.');
   dados.formulas?.forEach((f, i) => {
     const n = `Item ${i + 1}`;
@@ -181,13 +181,30 @@ export function completarTipos(dados: DadosOrcamento, tipos: { nome: string; cod
   };
 }
 
+export interface PrescritorPadrao {
+  nome: string;
+  crm: string;
+}
+
+/**
+ * Prescritor que vai no orçamento. Receita sem médico (nome e CRM em branco) usa o prescritor padrão do
+ * admin, se houver; senão vai em branco. Com só um dos dois preenchido, manda o que o atendente informou.
+ */
+export function prescritorDoEnvio(dados: Pick<DadosOrcamento, 'prescritor' | 'crm'>, padrao?: PrescritorPadrao | null): { prescritor: string; crm: string } {
+  const nome = String(dados.prescritor ?? '').trim().toUpperCase();
+  const crm = digitos(dados.crm).replace(/^0+/, '');
+  if (!nome && !crm && padrao && (padrao.nome.trim() || digitos(padrao.crm))) {
+    return { prescritor: padrao.nome.trim().toUpperCase(), crm: digitos(padrao.crm).replace(/^0+/, '') };
+  }
+  return { prescritor: nome, crm };
+}
+
 /** Corpo do gerar_orcamento. Convênio fica vazio (a Concentra aplica o padrão dela). */
-export function corpoGerarOrcamento(dados: DadosOrcamento): Record<string, unknown> {
+export function corpoGerarOrcamento(dados: DadosOrcamento, padrao?: PrescritorPadrao | null): Record<string, unknown> {
   return {
     paciente: dados.paciente.trim().toUpperCase(),
     fone: digitos(dados.fone).replace(/^55(?=\d{10,11}$)/, ''),
-    prescritor: dados.prescritor.trim().toUpperCase(),
-    crm: digitos(dados.crm).replace(/^0+/, ''),
+    ...prescritorDoEnvio(dados, padrao),
     formulas: dados.formulas.map((f) => {
       if (f.tipoItem === 'acabado') {
         const c = f.componentes[0];
@@ -222,6 +239,26 @@ export function corpoGerarOrcamento(dados: DadosOrcamento): Record<string, unkno
       };
     }),
   };
+}
+
+/**
+ * O que foi mandado ao gerar_orcamento, sem dados pessoais (paciente, telefone, prescritor), para a auditoria
+ * mostrar por que a Concentra recusou. Ex.: "F1 tipo 020100 qsp 30 · 00012345 20 % · exc 00050007 30 G".
+ */
+export function resumoEnvio(corpo: Record<string, unknown>): string {
+  const formulas = Array.isArray(corpo.formulas) ? (corpo.formulas as Record<string, unknown>[]) : [];
+  const partes = formulas.map((f, i) => {
+    const comps = Array.isArray(f.componentes) ? (f.componentes as Record<string, unknown>[]) : [];
+    const exc = f.excipiente as Record<string, unknown> | undefined;
+    return [
+      `F${i + 1} tipo ${f.tipo ?? '-'} qsp ${f.qsp ?? '-'} dose ${f.dose ?? '-'}`,
+      ...comps.map((c) => `${c.codigo ?? '-'} ${c.dosagem ?? '-'} ${c.unidade ?? '-'}`),
+      ...(exc ? [`exc ${exc.codigo ?? '-'} ${exc.dosagem ?? '-'} ${exc.unidade ?? '-'}`] : []),
+    ].join(' · ');
+  });
+  const semPrescritor = !String(corpo.prescritor ?? '').trim() ? ' (sem prescritor)' : !String(corpo.crm ?? '').trim() ? ' (sem CRM)' : '';
+  const r = partes.join(' | ') + semPrescritor;
+  return r.length > 600 ? `${r.slice(0, 600)}…` : r;
 }
 
 /** Há medicamento controlado na receita (lido pela IA ou marcado no cadastro). */

@@ -577,8 +577,16 @@ function Editor({ ctx, id, aoVoltar }: { ctx: Contexto; id: string; aoVoltar: ()
       <Secao icone="usuario" titulo="Paciente e prescritor">
         {campo('Paciente', 'paciente', dados.pacienteLido ? `Na receita: ${dados.pacienteLido}` : null)}
         {campo('Telefone', 'fone')}
-        {campo('Prescritor', 'prescritor', dados.prescritorLido && dados.prescritorLido.toUpperCase() !== dados.prescritor ? `Na receita: ${dados.prescritorLido}` : null)}
-        {campo('CRM', 'crm', dados.crmLido && dados.crmLido !== dados.crm ? `Na receita: ${dados.crmLido}` : null)}
+        {campo(
+          'Prescritor (opcional)',
+          'prescritor',
+          dados.prescritorLido && dados.prescritorLido.toUpperCase() !== dados.prescritor
+            ? `Na receita: ${dados.prescritorLido}`
+            : !dados.prescritor?.trim() && !dados.crm?.trim()
+              ? 'Receita sem médico? Pode gravar assim mesmo.'
+              : null,
+        )}
+        {campo('CRM (opcional)', 'crm', dados.crmLido && dados.crmLido !== dados.crm ? `Na receita: ${dados.crmLido}` : null)}
       </Secao>
 
       {dados.formulas.map((f, i) => (

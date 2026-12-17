@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Inject, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { AcessoService } from '../acesso/acesso.service';
 import { AuditoriaService } from '../acesso/auditoria.service';
 import { ChaveGuard, RequisicaoAutenticada, SoAdmin } from '../acesso/chave.guard';
@@ -32,6 +32,18 @@ class ConfigDto {
   @IsString()
   @MaxLength(60)
   tipoAcabadoPadrao?: string;
+
+  @IsOptional()
+  @IsObject()
+  prescritorPadrao?: { nome: string; crm: string };
+}
+
+/** Prescritor padrão: nome até 80 caracteres e CRM só com números (até 10). */
+function validarPrescritorPadrao(p: { nome?: unknown; crm?: unknown }): { nome: string; crm: string } {
+  const nome = String(p?.nome ?? '').trim().slice(0, 80);
+  const crm = String(p?.crm ?? '').replace(/\D/g, '');
+  if (crm.length > 10) throw new ErroApi(400, 'PRESCRITOR_INVALIDO', 'CRM do prescritor padrão com números demais.');
+  return { nome, crm };
 }
 
 class PeriodoDto {
@@ -140,7 +152,11 @@ export class AdminController {
 
   @Put('config')
   async gravarConfig(@Body() dto: ConfigDto, @Req() req: RequisicaoAutenticada) {
-    const parcial = { ...dto, tipos: dto.tipos ? validarTipos(dto.tipos) : undefined };
+    const parcial = {
+      ...dto,
+      tipos: dto.tipos ? validarTipos(dto.tipos) : undefined,
+      prescritorPadrao: dto.prescritorPadrao ? validarPrescritorPadrao(dto.prescritorPadrao) : undefined,
+    };
     const salvo = await this.configuracoes.gravar(parcial);
     this.auditoria.registrar(req.usuario, 'admin.config', Object.keys(dto).join(','));
     return { ...salvo, modeloPadrao: MODELO_PADRAO, variaveis: VARIAVEIS };

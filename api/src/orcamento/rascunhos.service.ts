@@ -15,7 +15,7 @@ import { MemoriaCasamentos } from '../ia/memoria';
 import { interpretarLeitura, ReceitaLida } from '../ia/leitura';
 import { ConfiguracoesService } from './configuracoes.service';
 import { renderizar, valoresDaMensagem } from './mensagem';
-import { completarTipos, contarCorrigidos, corpoGerarOrcamento, DadosOrcamento, ResultadoEnvio, semDadosPessoais, temControlado, validar } from './modelo';
+import { completarTipos, contarCorrigidos, corpoGerarOrcamento, DadosOrcamento, ResultadoEnvio, resumoEnvio, semDadosPessoais, temControlado, validar } from './modelo';
 
 /** O arquivo da receita na Kentro. A imagem nunca passa por aqui: quem lê é a IA da Kentro. */
 export interface ArquivoReceita {
@@ -287,7 +287,8 @@ export class RascunhosService implements OnApplicationBootstrap {
       const r = await this.obter(id);
       if (r.status === 'enviado') throw new ErroApi(409, 'JA_ENVIADO', 'Este orçamento já foi enviado ao Concentra.');
       if (r.status === 'lendo' || r.status === 'descartado') throw new ErroApi(409, 'RASCUNHO_FECHADO', 'Este orçamento não pode ser enviado agora.');
-      const dados = completarTipos(r.dados as unknown as DadosOrcamento, (await this.configuracoes.ler()).tipos);
+      const config = await this.configuracoes.ler();
+      const dados = completarTipos(r.dados as unknown as DadosOrcamento, config.tipos);
       if (dados.envioIncerto && !forcar) {
         throw new ErroApi(
           409,
@@ -301,14 +302,14 @@ export class RascunhosService implements OnApplicationBootstrap {
         throw new ErroApi(422, 'ORCAMENTO_INCOMPLETO', erros[0], { erros });
       }
 
-      const corpo = corpoGerarOrcamento(dados);
+      const corpo = corpoGerarOrcamento(dados, config.prescritorPadrao);
       let resposta: unknown;
       try {
         resposta = await this.concentra.chamar('gerar_orcamento', corpo, { tempoLimite: 90_000 });
       } catch (erro) {
         if (!(erro instanceof FalhaConcentra && erro.tipo === 'indisponivel')) {
           const motivo = erro instanceof FalhaConcentra ? (erro.detalhe ?? erro.mensagem) : erro instanceof Error ? erro.message : String(erro);
-          this.registrarFalha(usuario, id, dados, 'orcamento.envio_recusado', motivo, erro instanceof ErroApi ? erro.codigo : undefined);
+          this.registrarFalha(usuario, id, dados, 'orcamento.envio_recusado', motivo, erro instanceof ErroApi ? erro.codigo : undefined, resumoEnvio(corpo));
         }
         if (erro instanceof FalhaConcentra && erro.tipo === 'indisponivel') {
           // Pode ter gravado: não arrisca duplicar num clique seguinte.
@@ -370,10 +371,11 @@ export class RascunhosService implements OnApplicationBootstrap {
   }
 
   /** Envio que não gravou: fica na auditoria com o motivo, para o admin ver sem depender do log. */
-  private registrarFalha(usuario: Usuario, id: string, dados: DadosOrcamento, acao: string, motivo: string, codigo?: string): void {
+  private registrarFalha(usuario: Usuario, id: string, dados: DadosOrcamento, acao: string, motivo: string, codigo?: string, envio?: string): void {
     this.auditoria.registrar(usuario, acao, id, {
       motivo: semDadosPessoais(motivo, dados),
       ...(codigo ? { codigo } : {}),
+      ...(envio ? { envio } : {}),
       controlado: temControlado(dados),
       itens: dados.formulas?.length ?? 0,
     });

@@ -17,7 +17,40 @@ interface Config {
   modeloPadrao: string;
   tipos: TipoFormula[];
   tipoAcabadoPadrao: string;
+  prescritorPadrao?: { nome: string; crm: string };
   variaveis: { nome: string; descricao: string }[];
+}
+
+/** Receita sem médico: o orçamento sai com este prescritor (ou em branco, se vazio). */
+function SecaoPrescritorPadrao({ config, gravar }: { config: Config; gravar: (p: Partial<Config>) => Promise<boolean> }) {
+  const atual = config.prescritorPadrao ?? { nome: '', crm: '' };
+  const [nome, setNome] = useState<string | null>(null);
+  const [crm, setCrm] = useState<string | null>(null);
+  const valor = { nome: nome ?? atual.nome, crm: crm ?? atual.crm };
+  const alterado = valor.nome !== atual.nome || valor.crm !== atual.crm;
+  return (
+    <Secao
+      icone="usuario"
+      titulo="Receita sem prescritor"
+      descricao="Quando a receita chega cortada, sem o nome e o CRM do médico, o atendente pode gravar o orçamento mesmo assim. Nesse caso vai este prescritor (use um cadastro do Concentra, como “Prescritor não informado”). Deixe em branco para mandar sem prescritor."
+      acoes={
+        <button type="button" class="kt-botao" disabled={!alterado} onClick={async () => (await gravar({ prescritorPadrao: valor })) && (setNome(null), setCrm(null))}>
+          Salvar
+        </button>
+      }
+    >
+      <div class="kt-linha-acoes" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <label class="kt-campo" style={{ minWidth: '260px' }}>
+          <span>Nome</span>
+          <input value={valor.nome} placeholder="Em branco" onInput={(e) => setNome((e.target as HTMLInputElement).value)} />
+        </label>
+        <label class="kt-campo" style={{ maxWidth: '160px' }}>
+          <span>CRM</span>
+          <input value={valor.crm} placeholder="Em branco" inputMode="numeric" onInput={(e) => setCrm((e.target as HTMLInputElement).value.replace(/\D/g, ''))} />
+        </label>
+      </div>
+    </Secao>
+  );
 }
 
 function useConfig(api: Api) {
@@ -143,6 +176,8 @@ export function AbaTipos({ api }: { api: Api }) {
     }
   };
   return (
+    <>
+    <SecaoPrescritorPadrao config={config} gravar={gravar} />
     <Secao
       icone="lista"
       titulo="Tipos de fórmula"
@@ -253,6 +288,7 @@ export function AbaTipos({ api }: { api: Api }) {
         </button>
       </div>
     </Secao>
+    </>
   );
 }
 
@@ -492,7 +528,7 @@ interface Evento {
   usuarioNome: string | null;
   acao: string;
   alvo: string | null;
-  detalhes?: { motivo?: string; controlado?: boolean } | null;
+  detalhes?: { motivo?: string; envio?: string; controlado?: boolean } | null;
   criadoEm: string;
 }
 
@@ -568,6 +604,11 @@ export function AbaAuditoria({ api }: { api: Api }) {
                       {ACOES[e.acao] ?? e.acao}
                       {e.detalhes?.controlado && <span class="kt-etiqueta">controlado</span>}
                       {e.detalhes?.motivo && <div class="kt-muted" style={{ fontSize: '.9em', marginTop: '2px', whiteSpace: 'normal', maxWidth: '520px' }}>{e.detalhes.motivo}</div>}
+                      {e.detalhes?.envio && (
+                        <div class="kt-muted" style={{ fontSize: '.85em', marginTop: '2px', whiteSpace: 'normal', maxWidth: '520px' }}>
+                          Enviado: <code>{e.detalhes.envio}</code>
+                        </div>
+                      )}
                     </td>
                     <td>
                       <code>{e.alvo ?? ''}</code>
